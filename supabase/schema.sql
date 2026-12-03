@@ -305,6 +305,6 @@ create policy "customers_all" on customers for all using (is_active_employee()) 
 create policy "held_orders_all" on held_orders for all using (is_active_employee()) with check (is_active_employee());
 
 -- cashflow_entries: cuma owner/admin yang boleh lihat & kelola
-create policy "cashflow_entries_select" on cashflow_entries for select using (is_admin_or_owner());
-create policy "cashflow_entries_insert" on cashflow_entries for insert with check (is_admin_or_owner());
+create policy "cashflow_entries_select" on cashflow_entries for select using (is_active_employee());
+create policy "cashflow_entries_insert" on cashflow_entries for insert with check (is_active_employee());
 create policy "cashflow_entries_delete" on cashflow_entries for delete using (is_admin_or_owner());

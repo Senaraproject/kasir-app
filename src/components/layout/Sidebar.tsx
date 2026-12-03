@@ -37,7 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/member", label: "Member", icon: Contact, roles: ["owner", "admin", "kasir"] },
   { href: "/produk", label: "Produk", icon: Package, roles: ["owner", "admin"] },
   { href: "/laporan", label: "Laporan", icon: BarChart3, roles: ["owner", "admin"] },
-  { href: "/cashflow", label: "Cashflow", icon: Wallet, roles: ["owner", "admin"] },
+  { href: "/cashflow", label: "Cashflow", icon: Wallet, roles: ["owner", "admin", "kasir"] },
   { href: "/karyawan", label: "Karyawan", icon: Users, roles: ["owner", "admin"] },
   { href: "/pengaturan", label: "Pengaturan", icon: Settings, roles: ["owner", "admin"] },
 ];

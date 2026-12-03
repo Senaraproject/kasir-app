@@ -1,9 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireOwnerOrAdmin } from "@/lib/supabase/auth";
+import { requireEmployee } from "@/lib/supabase/auth";
 import { CashflowScreen } from "@/components/cashflow/CashflowScreen";
 
 export default async function CashflowPage() {
-  const employee = await requireOwnerOrAdmin();
+  const employee = await requireEmployee();
   const supabase = await createClient();
 
   const { data: entries } = await supabase
