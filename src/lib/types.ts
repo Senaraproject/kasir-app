@@ -135,6 +135,27 @@ export interface TransactionItem {
   subtotal: number;
 }
 
+export type CashflowPot = "cash" | "belanja";
+export type CashflowSource =
+  | "penjualan_tunai"
+  | "pembatalan_penjualan"
+  | "pindah_ke_belanja"
+  | "dari_cash"
+  | "suntik_modal"
+  | "pembelian";
+
+export interface CashflowEntry {
+  id: string;
+  pot: CashflowPot;
+  amount: number;
+  source: CashflowSource;
+  note: string | null;
+  transaction_id: string | null;
+  employee_id: string | null;
+  created_at: string;
+  employee?: Employee | null;
+}
+
 export interface StoreSettings {
   id: number;
   store_name: string;
