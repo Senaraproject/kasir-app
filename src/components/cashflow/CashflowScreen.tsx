@@ -8,7 +8,7 @@ import { formatRupiah } from "@/lib/utils/currency";
 import { getStoreTodayRangeUtc } from "@/lib/utils/date";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
-import type { CashflowEntry, CashflowSource, Employee } from "@/lib/types";
+import type { CashflowEntry, CashflowPot, CashflowSource, Employee } from "@/lib/types";
 
 type Tab = "cash" | "belanja" | "data_belanja";
 
@@ -50,7 +50,32 @@ function BalanceCard({ label, amount, hint }: { label: string; amount: number; h
   );
 }
 
-function EntryList({ entries, emptyText }: { entries: CashflowEntry[]; emptyText: string }) {
+/** Hitung saldo berjalan (mutasi pembukuan) per entry, berdasarkan urutan waktu asli
+ * (bukan urutan tampil yang terbaru-dulu), biar tiap baris bisa nunjukin sisa saldo
+ * setelah transaksi itu terjadi. */
+function buildRunningBalanceMap(allEntries: CashflowEntry[], pot: CashflowPot) {
+  const ascending = allEntries
+    .filter((e) => e.pot === pot)
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  const map = new Map<string, number>();
+  let running = 0;
+  for (const e of ascending) {
+    running += e.amount;
+    map.set(e.id, running);
+  }
+  return map;
+}
+
+function EntryList({
+  entries,
+  emptyText,
+  balanceAfterById,
+}: {
+  entries: CashflowEntry[];
+  emptyText: string;
+  balanceAfterById?: Map<string, number>;
+}) {
   if (entries.length === 0) {
     return <p className="py-10 text-center text-sm text-slate-400">{emptyText}</p>;
   }
@@ -68,10 +93,15 @@ function EntryList({ entries, emptyText }: { entries: CashflowEntry[]; emptyText
               {e.source !== "pembelian" && e.note ? ` · ${e.note}` : ""}
             </p>
           </div>
-          <span className={clsx("shrink-0 font-semibold", e.amount >= 0 ? "text-emerald-600" : "text-red-600")}>
-            {e.amount >= 0 ? "+" : "-"}
-            {formatRupiah(Math.abs(e.amount))}
-          </span>
+          <div className="shrink-0 text-right">
+            <span className={clsx("font-semibold", e.amount >= 0 ? "text-emerald-600" : "text-red-600")}>
+              {e.amount >= 0 ? "+" : "-"}
+              {formatRupiah(Math.abs(e.amount))}
+            </span>
+            {balanceAfterById?.has(e.id) && (
+              <p className="text-xs text-slate-400">Sisa {formatRupiah(balanceAfterById.get(e.id) ?? 0)}</p>
+            )}
+          </div>
         </li>
       ))}
     </ul>
@@ -116,6 +146,11 @@ export function CashflowScreen({
     [entries]
   );
 
+  // Saldo berjalan dihitung dari SELURUH mutasi pot terkait (topup + belanja digabung),
+  // supaya urutannya tetap benar walau di tab Data Belanja cuma pembelian yang ditampilkan.
+  const cashBalanceAfterById = useMemo(() => buildRunningBalanceMap(entries, "cash"), [entries]);
+  const belanjaBalanceAfterById = useMemo(() => buildRunningBalanceMap(entries, "belanja"), [entries]);
+
   return (
     <div className="mx-auto max-w-4xl p-4 md:p-6">
       <h1 className="mb-6 text-xl font-semibold text-slate-900">Cashflow</h1>
@@ -139,6 +174,7 @@ export function CashflowScreen({
         <CashTab
           cashBalance={cashBalance}
           entries={cashEntries}
+          balanceAfterById={cashBalanceAfterById}
           employee={employee}
           onChanged={refresh}
         />
@@ -149,6 +185,7 @@ export function CashflowScreen({
           cashBalance={cashBalance}
           belanjaBalance={belanjaBalance}
           entries={belanjaTopupEntries}
+          balanceAfterById={belanjaBalanceAfterById}
           employee={employee}
           onChanged={refresh}
         />
@@ -158,6 +195,7 @@ export function CashflowScreen({
         <DataBelanjaTab
           belanjaBalance={belanjaBalance}
           entries={belanjaPurchaseEntries}
+          balanceAfterById={belanjaBalanceAfterById}
           employee={employee}
           onChanged={refresh}
         />
@@ -169,11 +207,13 @@ export function CashflowScreen({
 function CashTab({
   cashBalance,
   entries,
+  balanceAfterById,
   employee,
   onChanged,
 }: {
   cashBalance: number;
   entries: CashflowEntry[];
+  balanceAfterById: Map<string, number>;
   employee: Employee;
   onChanged: () => void;
 }) {
@@ -246,7 +286,7 @@ function CashTab({
 
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Riwayat Duit Cash</h2>
-        <EntryList entries={entries} emptyText="Belum ada transaksi tunai." />
+        <EntryList entries={entries} emptyText="Belum ada transaksi tunai." balanceAfterById={balanceAfterById} />
       </div>
     </div>
   );
@@ -256,12 +296,14 @@ function BelanjaTab({
   cashBalance,
   belanjaBalance,
   entries,
+  balanceAfterById,
   employee,
   onChanged,
 }: {
   cashBalance: number;
   belanjaBalance: number;
   entries: CashflowEntry[];
+  balanceAfterById: Map<string, number>;
   employee: Employee;
   onChanged: () => void;
 }) {
@@ -376,7 +418,11 @@ function BelanjaTab({
 
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Riwayat Penambahan Saldo</h2>
-        <EntryList entries={entries} emptyText="Belum ada penambahan saldo Duit Belanja." />
+        <EntryList
+          entries={entries}
+          emptyText="Belum ada penambahan saldo Duit Belanja."
+          balanceAfterById={balanceAfterById}
+        />
       </div>
     </div>
   );
@@ -385,11 +431,13 @@ function BelanjaTab({
 function DataBelanjaTab({
   belanjaBalance,
   entries,
+  balanceAfterById,
   employee,
   onChanged,
 }: {
   belanjaBalance: number;
   entries: CashflowEntry[];
+  balanceAfterById: Map<string, number>;
   employee: Employee;
   onChanged: () => void;
 }) {
@@ -467,7 +515,11 @@ function DataBelanjaTab({
 
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold text-slate-700">Daftar Belanja</h2>
-        <EntryList entries={entries} emptyText="Belum ada belanja yang dicatat." />
+        <EntryList
+          entries={entries}
+          emptyText="Belum ada belanja yang dicatat."
+          balanceAfterById={balanceAfterById}
+        />
       </div>
     </div>
   );
