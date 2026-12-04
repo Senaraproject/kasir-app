@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { formatRupiah } from "@/lib/utils/currency";
+import { getStoreTodayRangeUtc } from "@/lib/utils/date";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
 import type { CashflowEntry, CashflowSource, Employee } from "@/lib/types";
@@ -179,6 +180,17 @@ function CashTab({
   const [withdrawing, setWithdrawing] = useState(false);
   const canWithdraw = employee.role === "owner" || employee.role === "admin";
 
+  const todayCashSales = useMemo(() => {
+    const { from, to } = getStoreTodayRangeUtc();
+    return entries
+      .filter((e) => e.source === "penjualan_tunai" || e.source === "pembatalan_penjualan")
+      .filter((e) => {
+        const createdAt = new Date(e.created_at);
+        return createdAt >= from && createdAt <= to;
+      })
+      .reduce((sum, e) => sum + e.amount, 0);
+  }, [entries]);
+
   async function handleWithdraw() {
     if (cashBalance <= 0) return;
     const confirmed = window.confirm(
@@ -207,11 +219,18 @@ function CashTab({
 
   return (
     <div>
-      <BalanceCard
-        label="Saldo Duit Cash"
-        amount={cashBalance}
-        hint="Otomatis bertambah tiap transaksi tunai di Kasir. Berkurang kalau ada uang yang dipindah ke Duit Belanja."
-      />
+      <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <BalanceCard
+          label="Saldo Duit Cash"
+          amount={cashBalance}
+          hint="Uang fisik yang masih ada sekarang. Berkurang kalau dipindah ke Duit Belanja atau diambil Owner."
+        />
+        <BalanceCard
+          label="Penjualan Tunai Hari Ini"
+          amount={todayCashSales}
+          hint="Total transaksi tunai hari ini saja, gak kepengaruh ambil-ambilan atau sisa saldo hari sebelumnya."
+        />
+      </div>
 
       {canWithdraw && (
         <Button
