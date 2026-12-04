@@ -198,7 +198,7 @@ create table if not exists cashflow_entries (
   pot text not null check (pot in ('cash', 'belanja')),
   amount numeric(12,2) not null,
   source text not null check (
-    source in ('penjualan_tunai', 'pembatalan_penjualan', 'pindah_ke_belanja', 'dari_cash', 'suntik_modal', 'pembelian')
+    source in ('penjualan_tunai', 'pembatalan_penjualan', 'pindah_ke_belanja', 'dari_cash', 'suntik_modal', 'pembelian', 'diambil_owner')
   ),
   note text,
   transaction_id uuid references transactions(id) on delete set null,

@@ -142,7 +142,8 @@ export type CashflowSource =
   | "pindah_ke_belanja"
   | "dari_cash"
   | "suntik_modal"
-  | "pembelian";
+  | "pembelian"
+  | "diambil_owner";
 
 export interface CashflowEntry {
   id: string;

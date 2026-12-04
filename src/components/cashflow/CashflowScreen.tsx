@@ -24,6 +24,7 @@ const SOURCE_LABELS: Record<CashflowSource, string> = {
   dari_cash: "Dari Duit Cash",
   suntik_modal: "Suntik Modal",
   pembelian: "Pembelian",
+  diambil_owner: "Diambil Owner",
 };
 
 function formatDateTime(iso: string) {
@@ -134,17 +135,12 @@ export function CashflowScreen({
       </div>
 
       {tab === "cash" && (
-        <div>
-          <BalanceCard
-            label="Saldo Duit Cash"
-            amount={cashBalance}
-            hint="Otomatis bertambah tiap transaksi tunai di Kasir. Berkurang kalau ada uang yang dipindah ke Duit Belanja."
-          />
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="mb-3 text-sm font-semibold text-slate-700">Riwayat Duit Cash</h2>
-            <EntryList entries={cashEntries} emptyText="Belum ada transaksi tunai." />
-          </div>
-        </div>
+        <CashTab
+          cashBalance={cashBalance}
+          entries={cashEntries}
+          employee={employee}
+          onChanged={refresh}
+        />
       )}
 
       {tab === "belanja" && (
@@ -165,6 +161,74 @@ export function CashflowScreen({
           onChanged={refresh}
         />
       )}
+    </div>
+  );
+}
+
+function CashTab({
+  cashBalance,
+  entries,
+  employee,
+  onChanged,
+}: {
+  cashBalance: number;
+  entries: CashflowEntry[];
+  employee: Employee;
+  onChanged: () => void;
+}) {
+  const [withdrawing, setWithdrawing] = useState(false);
+  const canWithdraw = employee.role === "owner" || employee.role === "admin";
+
+  async function handleWithdraw() {
+    if (cashBalance <= 0) return;
+    const confirmed = window.confirm(
+      `Tandai ${formatRupiah(cashBalance)} sudah diambil Owner? Saldo Duit Cash akan kembali jadi Rp0.`
+    );
+    if (!confirmed) return;
+
+    setWithdrawing(true);
+    const supabase = createClient();
+    const { error } = await supabase.from("cashflow_entries").insert({
+      pot: "cash",
+      amount: -cashBalance,
+      source: "diambil_owner",
+      employee_id: employee.id,
+    });
+    setWithdrawing(false);
+
+    if (error) {
+      toast.error("Gagal mencatat pengambilan: " + error.message);
+      return;
+    }
+
+    toast.success("Saldo Duit Cash sudah direset ke Rp0");
+    onChanged();
+  }
+
+  return (
+    <div>
+      <BalanceCard
+        label="Saldo Duit Cash"
+        amount={cashBalance}
+        hint="Otomatis bertambah tiap transaksi tunai di Kasir. Berkurang kalau ada uang yang dipindah ke Duit Belanja."
+      />
+
+      {canWithdraw && (
+        <Button
+          type="button"
+          variant="secondary"
+          className="mb-4 w-full"
+          disabled={withdrawing || cashBalance <= 0}
+          onClick={handleWithdraw}
+        >
+          {withdrawing ? "Menyimpan..." : "Sudah Diambil Owner"}
+        </Button>
+      )}
+
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <h2 className="mb-3 text-sm font-semibold text-slate-700">Riwayat Duit Cash</h2>
+        <EntryList entries={entries} emptyText="Belum ada transaksi tunai." />
+      </div>
     </div>
   );
 }
