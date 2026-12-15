@@ -18,6 +18,7 @@ import {
   MoreHorizontal,
   X,
   Wallet,
+  CupSoda,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/types";
@@ -38,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/produk", label: "Produk", icon: Package, roles: ["owner", "admin"] },
   { href: "/laporan", label: "Laporan", icon: BarChart3, roles: ["owner", "admin"] },
   { href: "/cashflow", label: "Cashflow", icon: Wallet, roles: ["owner", "admin", "kasir"] },
+  { href: "/stok-minuman", label: "Stok Minuman", icon: CupSoda, roles: ["owner", "admin", "kasir"] },
   { href: "/karyawan", label: "Karyawan", icon: Users, roles: ["owner", "admin"] },
   { href: "/pengaturan", label: "Pengaturan", icon: Settings, roles: ["owner", "admin"] },
 ];

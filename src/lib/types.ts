@@ -157,6 +157,44 @@ export interface CashflowEntry {
   employee?: Employee | null;
 }
 
+export type StokMinumanItem = "aqua" | "pucuk";
+export type StokMinumanReason = "penjualan" | "pembatalan" | "restock" | "opening" | "closing" | "koreksi";
+export type StokMinumanCheckType = "opening" | "closing";
+
+export interface StokMinuman {
+  item: StokMinumanItem;
+  name: string;
+  stock: number;
+  updated_at: string;
+}
+
+export interface StokMinumanMutasi {
+  id: string;
+  item: StokMinumanItem;
+  change: number;
+  stock_after: number;
+  reason: StokMinumanReason;
+  transaction_id: string | null;
+  employee_id: string | null;
+  note: string | null;
+  created_at: string;
+  employee?: { full_name: string } | null;
+}
+
+export interface StokMinumanCek {
+  id: string;
+  check_date: string;
+  check_type: StokMinumanCheckType;
+  item: StokMinumanItem;
+  system_stock: number;
+  physical_stock: number;
+  difference: number;
+  employee_id: string | null;
+  note: string | null;
+  created_at: string;
+  employee?: { full_name: string } | null;
+}
+
 export interface StoreSettings {
   id: number;
   store_name: string;

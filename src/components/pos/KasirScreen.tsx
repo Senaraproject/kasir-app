@@ -176,7 +176,15 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
         throw new Error(trxError?.message ?? "Gagal membuat transaksi");
       }
 
-      const items = cart.items.map((item) => {
+      const items: {
+        transaction_id: string;
+        product_id: string | null;
+        product_name: string;
+        item_description: string | null;
+        price: number;
+        qty: number;
+        subtotal: number;
+      }[] = cart.items.map((item) => {
         const baseDescription = products.find((p) => p.id === item.productId)?.description ?? null;
         const discountNote = item.autoDiscountPercent
           ? `Diskon spesial ${item.autoDiscountPercent}%`
@@ -201,17 +209,17 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
         const drinkProduct = products.find((p) => p.name.toLowerCase() === drinkName.toLowerCase());
         const kerupukProduct = products.find((p) => p.name.toLowerCase() === "kerupuk");
 
-        if (drinkProduct) {
-          items.push({
-            transaction_id: transaction.id,
-            product_id: drinkProduct.id,
-            product_name: drinkProduct.name,
-            item_description: "Gratis bonus Full Paket",
-            price: 0,
-            qty: item.qty,
-            subtotal: 0,
-          });
-        }
+        // Minuman gratis tetap dicatat walau produk Aqua/Pucuk gak ada di daftar produk,
+        // biar stok di menu Stok Minuman tetap kepotong otomatis.
+        items.push({
+          transaction_id: transaction.id,
+          product_id: drinkProduct?.id ?? null,
+          product_name: drinkProduct?.name ?? drinkName,
+          item_description: "Gratis bonus Full Paket",
+          price: 0,
+          qty: item.qty,
+          subtotal: 0,
+        });
         if (kerupukProduct) {
           items.push({
             transaction_id: transaction.id,
