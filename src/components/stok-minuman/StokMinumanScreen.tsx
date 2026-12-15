@@ -22,6 +22,18 @@ type Tab = "cek" | "tambah" | "riwayat_cek" | "riwayat_stok";
 
 const ITEMS: StokMinumanItem[] = ["aqua", "pucuk"];
 
+/** Aqua & Pucuk sama-sama datang per dus isi 24. */
+const PCS_PER_DUS = 24;
+
+/** 53 -> "2 dus + 5 pcs" */
+function formatDus(qty: number) {
+  if (qty < 0) return null;
+  const dus = Math.floor(qty / PCS_PER_DUS);
+  const sisa = qty % PCS_PER_DUS;
+  if (dus === 0) return `${sisa} pcs`;
+  return sisa === 0 ? `${dus} dus` : `${dus} dus + ${sisa} pcs`;
+}
+
 const ITEM_LABELS: Record<StokMinumanItem, string> = {
   aqua: "Aqua",
   pucuk: "Pucuk",
@@ -238,6 +250,9 @@ export function StokMinumanScreen({
               <p className={clsx("mt-1 text-3xl font-bold", stockOf(item) < 0 ? "text-red-600" : "text-blue-600")}>
                 {stockOf(item)}
                 <span className="ml-1 text-sm font-medium text-slate-400">pcs</span>
+                {formatDus(stockOf(item)) && stockOf(item) >= PCS_PER_DUS && (
+                  <span className="block text-xs font-medium text-slate-500">= {formatDus(stockOf(item))}</span>
+                )}
               </p>
             ) : (
               <p className="mt-1 text-sm text-slate-400">Stok sistem cuma dilihat Owner/Admin</p>
@@ -481,24 +496,34 @@ function CekHarianForm({
 
 function RestockForm({ onSaved }: { onSaved: () => Promise<void> }) {
   const [item, setItem] = useState<StokMinumanItem>("aqua");
-  const [qty, setQty] = useState("");
+  const [dus, setDus] = useState("");
+  const [pcs, setPcs] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const dusCount = dus.trim() === "" ? 0 : parseCount(dus);
+  const pcsCount = pcs.trim() === "" ? 0 : parseCount(pcs);
+  const total = dusCount != null && pcsCount != null ? dusCount * PCS_PER_DUS + pcsCount : null;
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const value = parseCount(qty);
-    if (!value) {
-      toast.error("Masukkan jumlah yang benar");
+    if (dusCount == null || pcsCount == null || !total) {
+      toast.error("Isi jumlah dus atau pcs yang benar");
       return;
     }
+
+    const parts = [
+      dusCount > 0 ? `${dusCount} dus` : null,
+      pcsCount > 0 ? `${pcsCount} pcs` : null,
+    ].filter(Boolean);
+    const autoNote = parts.join(" + ");
 
     setSaving(true);
     const supabase = createClient();
     const { error } = await supabase.rpc("stok_minuman_restock", {
       p_item: item,
-      p_qty: value,
-      p_note: note.trim() || null,
+      p_qty: total,
+      p_note: [autoNote, note.trim()].filter(Boolean).join(" · "),
     });
 
     if (error) {
@@ -509,8 +534,9 @@ function RestockForm({ onSaved }: { onSaved: () => Promise<void> }) {
 
     await onSaved();
     setSaving(false);
-    toast.success(`Stok ${ITEM_LABELS[item]} bertambah ${value} pcs`);
-    setQty("");
+    toast.success(`Stok ${ITEM_LABELS[item]} bertambah ${autoNote} (${total} pcs)`);
+    setDus("");
+    setPcs("");
     setNote("");
   }
 
@@ -526,23 +552,44 @@ function RestockForm({ onSaved }: { onSaved: () => Promise<void> }) {
         <ItemToggle value={item} onChange={setItem} />
       </div>
 
-      <div>
-        <Label>Jumlah Masuk (pcs)</Label>
-        <Input
-          type="number"
-          inputMode="numeric"
-          min={1}
-          step={1}
-          required
-          value={qty}
-          onChange={(e) => setQty(e.target.value)}
-          placeholder="Contoh: 24"
-        />
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <Label>Jumlah Dus</Label>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step={1}
+            value={dus}
+            onChange={(e) => setDus(e.target.value)}
+            placeholder="Contoh: 2"
+          />
+        </div>
+        <div>
+          <Label>Tambahan Ecer (pcs)</Label>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step={1}
+            value={pcs}
+            onChange={(e) => setPcs(e.target.value)}
+            placeholder="Opsional"
+          />
+        </div>
       </div>
+      <p className="-mt-1 text-xs text-slate-500">
+        1 dus = {PCS_PER_DUS} pcs.{" "}
+        {total ? (
+          <span className="font-semibold text-blue-600">Total masuk: {total} pcs</span>
+        ) : (
+          "Isi jumlah dus, atau pcs kalau masuknya ecer."
+        )}
+      </p>
 
       <div>
         <Label>Catatan (opsional)</Label>
-        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Contoh: 1 dus dari agen" />
+        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Contoh: dari agen" />
       </div>
 
       <Button type="submit" className="w-full" disabled={saving}>
