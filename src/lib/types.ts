@@ -195,6 +195,15 @@ export interface StokMinumanCek {
   employee?: { full_name: string } | null;
 }
 
+/** Ringkasan 1x cek buat Kasir: cuma sesuai/tidak, tanpa angka. */
+export interface StokMinumanStatus {
+  check_date: string;
+  check_type: StokMinumanCheckType;
+  created_at: string;
+  employee_name: string | null;
+  sesuai: boolean;
+}
+
 export interface StoreSettings {
   id: number;
   store_name: string;
