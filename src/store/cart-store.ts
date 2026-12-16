@@ -7,6 +7,14 @@ export type DrinkOption = "aqua" | "pucuk";
 /** Tambahan harga kalau pilih nasi daun jeruk di produk yang punya opsi nasi (mis. Naslur). */
 export const RICE_SURCHARGE = 2000;
 
+/** Diskon otomatis kalau transaksi pakai member - cuma buat barang yang belum punya diskon sendiri. */
+export const MEMBER_DISCOUNT_PERCENT = 10;
+
+/** Barang yang sudah punya diskon otomatis (mis. Full Paket) gak dapat diskon member lagi. */
+export function isMemberDiscountEligible(item: Pick<CartItem, "autoDiscountPercent">) {
+  return !item.autoDiscountPercent;
+}
+
 export interface CartItem {
   productId: string;
   name: string;
@@ -38,6 +46,13 @@ interface CartState {
   /** Nilai input mentah - Rupiah kalau discountType "amount", angka persen kalau "percent". */
   discount: number;
   discountType: DiscountType;
+  /** true kalau transaksi ini pakai member -> diskon member berlaku. */
+  memberDiscount: boolean;
+  setMemberDiscount: (on: boolean) => void;
+  /** Harga per item setelah diskon member (kalau berlaku). */
+  itemPrice: (item: CartItem) => number;
+  /** Total potongan dari diskon member di keranjang ini. */
+  memberDiscountAmount: () => number;
   addItem: (product: Product) => void;
   incrementItem: (productId: string) => void;
   decrementItem: (productId: string) => void;
@@ -58,6 +73,17 @@ export const useCartStore = create<CartState>((set, get) => ({
   items: [],
   discount: 0,
   discountType: "amount",
+  memberDiscount: false,
+
+  setMemberDiscount: (memberDiscount) => set({ memberDiscount }),
+
+  itemPrice: (item) => {
+    if (!get().memberDiscount || !isMemberDiscountEligible(item)) return item.price;
+    return Math.round(item.price * (1 - MEMBER_DISCOUNT_PERCENT / 100));
+  },
+
+  memberDiscountAmount: () =>
+    get().items.reduce((sum, i) => sum + (i.price - get().itemPrice(i)) * i.qty, 0),
 
   addItem: (product) =>
     set((state) => {
@@ -144,7 +170,7 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   clear: () => set({ items: [], discount: 0, discountType: "amount" }),
 
-  subtotal: () => get().items.reduce((sum, i) => sum + i.price * i.qty, 0),
+  subtotal: () => get().items.reduce((sum, i) => sum + get().itemPrice(i) * i.qty, 0),
 
   discountAmount: () => {
     const { discount, discountType } = get();

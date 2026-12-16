@@ -5,7 +5,7 @@ import { Search, Plus, Minus, Trash2, ShoppingCart, User, X, PackageOpen, Shoppi
 import clsx from "clsx";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { useCartStore, RICE_SURCHARGE } from "@/store/cart-store";
+import { useCartStore, RICE_SURCHARGE, MEMBER_DISCOUNT_PERCENT, isMemberDiscountEligible } from "@/store/cart-store";
 import { usePrinterStore } from "@/store/printer-store";
 import { formatRupiah } from "@/lib/utils/currency";
 import { generateTransactionNumber } from "@/lib/utils/transaction-number";
@@ -65,11 +65,23 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
   const cart = useCartStore();
   const printer = usePrinterStore();
 
+  /** Pilih/lepas member - sekalian nyalain/matiin diskon member di keranjang. */
+  function selectCustomer(customer: Customer | null) {
+    setSelectedCustomer(customer);
+    cart.setMemberDiscount(Boolean(customer));
+  }
+
   async function refreshHeldOrdersCount() {
     const supabase = createClient();
     const { count } = await supabase.from("held_orders").select("id", { count: "exact", head: true });
     setHeldOrdersCount(count ?? 0);
   }
+
+  // Keranjang (zustand) tetap ada walau pindah menu, tapi pilihan member enggak -
+  // jadi diskon member dimatiin tiap halaman Kasir dibuka biar gak nyangkut.
+  useEffect(() => {
+    useCartStore.getState().setMemberDiscount(false);
+  }, []);
 
   useEffect(() => {
     const supabase = createClient();
@@ -122,7 +134,7 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
 
     toast.success("Pesanan disimpan");
     cart.clear();
-    setSelectedCustomer(null);
+    selectCustomer(null);
     setCartOpenMobile(false);
     refreshHeldOrdersCount();
   }
@@ -186,17 +198,20 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
         subtotal: number;
       }[] = cart.items.map((item) => {
         const baseDescription = products.find((p) => p.id === item.productId)?.description ?? null;
+        const finalPrice = cart.itemPrice(item);
         const discountNote = item.autoDiscountPercent
           ? `Diskon spesial ${item.autoDiscountPercent}%`
-          : null;
+          : finalPrice < item.price
+            ? `Diskon member ${MEMBER_DISCOUNT_PERCENT}%`
+            : null;
         return {
           transaction_id: transaction.id,
           product_id: item.productId,
           product_name: cartItemDisplayName(item),
           item_description: [baseDescription, discountNote].filter(Boolean).join(" - ") || null,
-          price: item.price,
+          price: finalPrice,
           qty: item.qty,
-          subtotal: item.price * item.qty,
+          subtotal: finalPrice * item.qty,
         };
       });
 
@@ -259,7 +274,7 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
       }
 
       cart.clear();
-      setSelectedCustomer(null);
+      selectCustomer(null);
       setPaymentOpen(false);
       setCartOpenMobile(false);
       await refreshProducts();
@@ -489,6 +504,13 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
                               {formatRupiah(item.price)} (-{item.autoDiscountPercent}%)
                             </span>
                           </>
+                        ) : cart.memberDiscount && isMemberDiscountEligible(item) ? (
+                          <>
+                            <span className="line-through">{formatRupiah(item.price)}</span>
+                            <span className="font-medium text-violet-600">
+                              {formatRupiah(cart.itemPrice(item))} (Member -{MEMBER_DISCOUNT_PERCENT}%)
+                            </span>
+                          </>
                         ) : (
                           formatRupiah(item.price)
                         )}
@@ -571,6 +593,11 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
             <span className="flex items-center gap-2 text-slate-600">
               <User size={15} />
               {selectedCustomer ? selectedCustomer.name : "Pilih Member (opsional)"}
+              {selectedCustomer && (
+                <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+                  Diskon {MEMBER_DISCOUNT_PERCENT}%
+                </span>
+              )}
             </span>
             {selectedCustomer && (
               <X
@@ -578,7 +605,7 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
                 className="text-slate-400 hover:text-red-600"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelectedCustomer(null);
+                  selectCustomer(null);
                 }}
               />
             )}
@@ -588,6 +615,12 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
             <span className="text-slate-500">Subtotal</span>
             <span className="font-medium">{formatRupiah(cart.subtotal())}</span>
           </div>
+          {cart.memberDiscountAmount() > 0 && (
+            <div className="-mt-2 flex items-center justify-between text-xs text-violet-600">
+              <span>Sudah termasuk diskon member {MEMBER_DISCOUNT_PERCENT}%</span>
+              <span>-{formatRupiah(cart.memberDiscountAmount())}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="text-slate-500">Diskon</span>
             <div className="flex overflow-hidden rounded-lg border border-slate-300">
@@ -639,7 +672,7 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
       <CustomerPickerModal
         open={customerPickerOpen}
         onClose={() => setCustomerPickerOpen(false)}
-        onSelect={setSelectedCustomer}
+        onSelect={selectCustomer}
       />
 
       <HeldOrdersModal
