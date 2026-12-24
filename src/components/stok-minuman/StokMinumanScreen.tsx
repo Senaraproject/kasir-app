@@ -7,7 +7,7 @@ import { CheckCircle2, Circle, AlertTriangle, ChevronLeft, ChevronRight, Lock, X
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
-import { TZ, addDays, getKasirStatusRange, wibDateStr, wibDayRangeIso } from "@/components/stok-minuman/dates";
+import { TZ, getKasirStatusRange, wibDateStr, wibDayRangeIso } from "@/components/stok-minuman/dates";
 import type {
   Employee,
   StokMinuman,
@@ -378,15 +378,14 @@ function StockCards({
     return stats;
   }, [mutasi]);
 
-  // Total barang yang "hilang" (selisih kurang) dari cek 7 hari terakhir.
-  const loss7Days = useMemo(() => {
-    const since = addDays(wibDateStr(), -6);
-    const loss: Record<StokMinumanItem, number> = { aqua: 0, pucuk: 0 };
+  // Setoran karyawan gak ngubah stok sistem, jadi selisih di cek TERAKHIR = total
+  // yang belum cocok sampai titik itu (gak dijumlah lagi biar gak dobel).
+  const lastCheck = useMemo(() => {
+    const result: Record<StokMinumanItem, StokMinumanCek | null> = { aqua: null, pucuk: null };
     for (const c of checks) {
-      if (c.check_date < since) continue;
-      if (c.difference < 0) loss[c.item] += -c.difference;
+      if (!result[c.item]) result[c.item] = c; // checks udah urut terbaru duluan
     }
-    return loss;
+    return result;
   }, [checks]);
 
   return (
@@ -404,8 +403,18 @@ function StockCards({
             <p className="mt-1 text-xs text-slate-500">
               Hari ini: terjual {todayStats[item].sold} · masuk {todayStats[item].masuk}
             </p>
-            {loss7Days[item] > 0 && (
-              <p className="mt-1 text-xs font-medium text-red-600">Kurang {loss7Days[item]} pcs (7 hari terakhir)</p>
+            {lastCheck[item] && (
+              <div className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                <p>
+                  Cek terakhir: {CHECK_LABELS[lastCheck[item].check_type]} {formatDate(lastCheck[item].check_date)},{" "}
+                  {formatTime(lastCheck[item].created_at)}
+                  {lastCheck[item].employee?.full_name ? ` · ${lastCheck[item].employee?.full_name}` : ""}
+                </p>
+                <p className="mt-1 flex items-center gap-1.5">
+                  Disetor {lastCheck[item].physical_stock} vs sistem {lastCheck[item].system_stock}
+                  <DiffBadge diff={lastCheck[item].difference} />
+                </p>
+              </div>
             )}
           </div>
         );
@@ -526,6 +535,7 @@ function CekHarianForm({
         <h2 className="text-sm font-semibold text-slate-700">Hitung Stok</h2>
         <p className="mt-0.5 text-xs text-slate-400">
           Hitung langsung Aqua &amp; Pucuk yang ada di toko/kulkas, lalu isi angkanya.
+          {isAdmin && " Cek ini cuma dicocokkan, stok sistem tidak berubah (pakai Koreksi Stok untuk menyamakan)."}
           {!isAdmin && " Opening & Closing cuma bisa diisi sekali per hari dan tidak bisa diganti."}
         </p>
       </div>
@@ -753,7 +763,8 @@ function KoreksiForm({
       <div>
         <h2 className="text-sm font-semibold text-slate-700">Koreksi Stok (Owner/Admin)</h2>
         <p className="mt-0.5 text-xs text-slate-400">
-          Buat set stok awal pertama kali, atau benerin salah input. Tercatat di Riwayat Stok.
+          Setoran Opening/Closing karyawan gak ngubah stok sistem. Kalau lo udah cek dan mau menyamakan stok
+          sistem dengan barang yang ada, isi di sini. Tercatat di Riwayat Stok.
         </p>
       </div>
 
