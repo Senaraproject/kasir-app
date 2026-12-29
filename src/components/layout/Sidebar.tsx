@@ -19,6 +19,7 @@ import {
   X,
   Wallet,
   CupSoda,
+  TrendingUp,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/types";
@@ -37,6 +38,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/riwayat", label: "Riwayat", icon: History, roles: ["owner", "admin", "kasir"] },
   { href: "/member", label: "Member", icon: Contact, roles: ["owner", "admin", "kasir"] },
   { href: "/produk", label: "Produk", icon: Package, roles: ["owner", "admin"] },
+  { href: "/analisa", label: "Analisa", icon: TrendingUp, roles: ["owner", "admin"] },
   { href: "/laporan", label: "Laporan", icon: BarChart3, roles: ["owner", "admin"] },
   { href: "/cashflow", label: "Cashflow", icon: Wallet, roles: ["owner", "admin", "kasir"] },
   { href: "/stok-minuman", label: "Stok Minuman", icon: CupSoda, roles: ["owner", "admin", "kasir"] },
