@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Minus, Trash2, ShoppingCart, User, X, PackageOpen, ShoppingBag } from "lucide-react";
+import { Search, Plus, Minus, Trash2, ShoppingCart, User, X, PackageOpen, ShoppingBag, ChevronRight } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
@@ -11,7 +11,6 @@ import { formatRupiah } from "@/lib/utils/currency";
 import { generateTransactionNumber } from "@/lib/utils/transaction-number";
 import { printReceipt } from "@/lib/printer/print";
 import type { Category, Customer, Employee, HeldOrder, ItemType, Product, StoreSettings, Transaction } from "@/lib/types";
-import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PaymentModal } from "@/components/pos/PaymentModal";
 import { CustomerPickerModal } from "@/components/pos/CustomerPickerModal";
@@ -38,6 +37,31 @@ function cartItemDisplayName(item: { name: string; hasRiceOption?: boolean; rice
   if (!item.hasRiceOption) return item.name;
   const riceLabel = RICE_OPTION_LABELS[item.riceOption ?? "putih"];
   return `${item.name} (${riceLabel})`;
+}
+
+/** Warna ikon inisial per kategori - ditulis lengkap biar kebaca Tailwind. */
+const TILE_COLORS = [
+  "bg-blue-100 text-blue-700",
+  "bg-amber-100 text-amber-700",
+  "bg-emerald-100 text-emerald-700",
+  "bg-rose-100 text-rose-700",
+  "bg-violet-100 text-violet-700",
+  "bg-cyan-100 text-cyan-700",
+  "bg-orange-100 text-orange-700",
+  "bg-lime-100 text-lime-700",
+];
+
+function tileColor(key: string) {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return TILE_COLORS[hash % TILE_COLORS.length];
+}
+
+function initials(name: string) {
+  const words = name.replace(/[^a-zA-Z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
 }
 
 interface Props {
@@ -103,6 +127,15 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
       return matchSearch && matchCategory && matchType;
     });
   }, [products, search, categoryId, typeFilter]);
+
+  /** Jumlah menu per kategori (buat angka kecil di tombol kategori). */
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>([["all", products.length]]);
+    for (const p of products) {
+      if (p.category_id) counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [products]);
 
   async function refreshProducts() {
     const supabase = createClient();
@@ -285,149 +318,196 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
     }
   }
 
+  const cartQty = (productId: string) => cart.items.find((i) => i.productId === productId)?.qty ?? 0;
+  const cartCount = cart.items.reduce((n, i) => n + i.qty, 0);
+
   return (
-    <div className="flex h-screen flex-col md:flex-row">
+    <div className="flex h-screen flex-col bg-slate-100/70 md:flex-row">
       {/* Produk */}
       <div className="flex flex-1 flex-col overflow-hidden">
-        <div className="border-b border-slate-200 bg-white p-4">
-          <div className="mb-3 flex gap-2">
+        <div className="border-b border-slate-200/80 bg-white/90 px-4 pb-3 pt-4 backdrop-blur md:px-6">
+          <div className="mb-4 flex items-center gap-3">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <Input
-                className="pl-10"
-                placeholder="Cari produk, SKU, atau scan barcode..."
+                className="h-12 rounded-2xl border-slate-200 bg-slate-50 pl-11 text-[15px] focus:bg-white"
+                placeholder="Cari menu, SKU, atau scan barcode..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 autoFocus
               />
+              {search && (
+                <button
+                  onClick={() => setSearch("")}
+                  className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                >
+                  <X size={15} />
+                </button>
+              )}
             </div>
             <button
               onClick={() => setHeldOrdersOpen(true)}
-              className="relative flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+              className="relative flex h-12 shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
             >
-              <PackageOpen size={16} />
+              <PackageOpen size={18} />
               <span className="hidden sm:inline">Pesanan Tersimpan</span>
               {heldOrdersCount > 0 && (
-                <span className="ml-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1 text-xs font-semibold text-white">
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blue-600 px-1 text-[11px] font-bold text-white ring-2 ring-white">
                   {heldOrdersCount}
                 </span>
               )}
             </button>
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            <button
-              onClick={() => setCategoryId("all")}
-              className={clsx(
-                "shrink-0 rounded-full px-3 py-1.5 text-sm font-medium",
-                categoryId === "all" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
-              )}
-            >
-              Semua
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCategoryId(c.id)}
-                className={clsx(
-                  "shrink-0 rounded-full px-3 py-1.5 text-sm font-medium",
-                  categoryId === c.id ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
-                )}
-              >
-                {c.name}
-              </button>
-            ))}
+
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {[{ id: "all", name: "Semua" }, ...categories].map((c) => {
+              const active = categoryId === c.id;
+              const count = categoryCounts.get(c.id) ?? 0;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => setCategoryId(c.id)}
+                  className={clsx(
+                    "flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition",
+                    active
+                      ? "bg-slate-900 text-white shadow-md shadow-slate-900/20"
+                      : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-slate-900"
+                  )}
+                >
+                  {c.name}
+                  <span
+                    className={clsx(
+                      "rounded-md px-1.5 text-[11px] font-bold",
+                      active ? "bg-white/15 text-white" : "bg-slate-100 text-slate-500"
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-            <button
-              onClick={() => setTypeFilter("all")}
-              className={clsx(
-                "shrink-0 rounded-full border px-3 py-1 text-xs font-medium",
-                typeFilter === "all"
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 text-slate-500"
-              )}
-            >
-              Semua Tipe
-            </button>
-            {(Object.keys(ITEM_TYPE_LABELS) as ItemType[]).map((t) => (
+
+          <div className="mt-3 inline-flex rounded-xl bg-slate-100 p-1">
+            {(["all", ...(Object.keys(ITEM_TYPE_LABELS) as ItemType[])] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTypeFilter(t)}
                 className={clsx(
-                  "shrink-0 rounded-full border px-3 py-1 text-xs font-medium",
-                  typeFilter === t
-                    ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                    : "border-slate-200 text-slate-500"
+                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                  typeFilter === t ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
                 )}
               >
-                {ITEM_TYPE_LABELS[t]}
+                {t === "all" ? "Semua Tipe" : ITEM_TYPE_LABELS[t]}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 pb-24 md:pb-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-28 md:p-6 md:pb-6">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {filteredProducts.map((product) => (
-              <button
-                key={product.id}
-                onClick={() => cart.addItem(product)}
-                className="flex flex-col rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition-all hover:border-blue-200 hover:shadow-md active:scale-95"
-              >
-                <div className="mb-1.5 flex items-center gap-1.5">
-                  <span className="line-clamp-1 flex-1 text-sm font-medium text-slate-900">
-                    {product.name}
-                  </span>
-                  {product.item_type !== "default" && (
-                    <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                      {ITEM_TYPE_LABELS[product.item_type]}
+            {filteredProducts.map((product) => {
+              const qty = cartQty(product.id);
+              const hasDiscount = product.auto_discount_percent > 0;
+              return (
+                <button
+                  key={product.id}
+                  onClick={() => cart.addItem(product)}
+                  className={clsx(
+                    "group relative flex flex-col rounded-2xl bg-white p-3 text-left shadow-sm ring-1 transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.97]",
+                    qty > 0 ? "ring-2 ring-blue-500 shadow-blue-500/10" : "ring-slate-200/80 hover:ring-slate-300"
+                  )}
+                >
+                  {qty > 0 && (
+                    <span className="absolute -right-2 -top-2 z-10 flex h-7 min-w-[28px] items-center justify-center rounded-full bg-blue-600 px-1.5 text-xs font-bold text-white shadow-lg ring-2 ring-white">
+                      {qty}
                     </span>
                   )}
-                  {product.has_rice_option && (
-                    <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                      Pilih Nasi
+
+                  <div className="relative mb-3 aspect-[4/3] w-full overflow-hidden rounded-xl">
+                    {product.image_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={product.image_url}
+                        alt={product.name}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className={clsx(
+                          "flex h-full w-full items-center justify-center text-2xl font-black tracking-tight",
+                          tileColor(product.category?.name ?? product.category_id ?? "x")
+                        )}
+                      >
+                        {initials(product.name)}
+                      </div>
+                    )}
+                    {hasDiscount && (
+                      <span className="absolute left-2 top-2 rounded-lg bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                        -{product.auto_discount_percent}%
+                      </span>
+                    )}
+                    <span className="absolute bottom-2 right-2 flex h-8 w-8 translate-y-1 items-center justify-center rounded-full bg-slate-900 text-white opacity-0 shadow-lg transition group-hover:translate-y-0 group-hover:opacity-100">
+                      <Plus size={16} />
                     </span>
+                  </div>
+
+                  <span className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{product.name}</span>
+
+                  {(product.item_type !== "default" || product.has_rice_option || product.has_drink_option) && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {product.item_type !== "default" && (
+                        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          {ITEM_TYPE_LABELS[product.item_type]}
+                        </span>
+                      )}
+                      {product.has_rice_option && (
+                        <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                          Pilih Nasi
+                        </span>
+                      )}
+                      {product.has_drink_option && (
+                        <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                          +Minum &amp; Kerupuk
+                        </span>
+                      )}
+                    </div>
                   )}
-                  {product.has_drink_option && (
-                    <span className="shrink-0 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
-                      +Minum &amp; Kerupuk Gratis
-                    </span>
+
+                  {product.description && (
+                    <span className="mt-1.5 line-clamp-2 text-xs leading-snug text-slate-500">{product.description}</span>
                   )}
-                  {product.auto_discount_percent > 0 && (
-                    <span className="shrink-0 rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
-                      Diskon {product.auto_discount_percent}%
-                    </span>
-                  )}
-                </div>
-                {product.description && (
-                  <span className="mb-1.5 line-clamp-3 text-xs leading-snug text-slate-500">
-                    {product.description}
-                  </span>
-                )}
-                {product.auto_discount_percent > 0 ? (
-                  <span className="mt-auto flex items-baseline gap-1.5">
-                    <span className="text-xs text-slate-400 line-through">{formatRupiah(product.price)}</span>
-                    <span className="text-sm font-semibold text-blue-600">
-                      {formatRupiah(product.price * (1 - product.auto_discount_percent / 100))}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="mt-auto text-sm font-semibold text-blue-600">
-                    {formatRupiah(product.price)}
-                  </span>
-                )}
-              </button>
-            ))}
+
+                  <div className="mt-auto pt-2.5">
+                    {hasDiscount ? (
+                      <span className="flex flex-wrap items-baseline gap-x-1.5">
+                        <span className="text-[15px] font-bold text-slate-900">
+                          {formatRupiah(product.price * (1 - product.auto_discount_percent / 100))}
+                        </span>
+                        <span className="text-xs text-slate-400 line-through">{formatRupiah(product.price)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[15px] font-bold text-slate-900">{formatRupiah(product.price)}</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
             {filteredProducts.length === 0 && (
-              <p className="col-span-full py-10 text-center text-sm text-slate-400">
-                Produk tidak ditemukan.
-              </p>
+              <div className="col-span-full flex flex-col items-center py-16 text-center">
+                <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white ring-1 ring-slate-200">
+                  <Search size={22} className="text-slate-300" />
+                </div>
+                <p className="text-sm font-semibold text-slate-600">Menu tidak ditemukan</p>
+                <p className="mt-0.5 text-xs text-slate-400">Coba kata kunci atau kategori lain</p>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="hidden shrink-0 items-center justify-between border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-400 md:flex">
-          <span>Total {filteredProducts.length} produk</span>
+        <div className="hidden shrink-0 items-center justify-between border-t border-slate-200/80 bg-white/90 px-6 py-2 text-xs text-slate-400 md:flex">
+          <span>{filteredProducts.length} menu ditampilkan</span>
+          <span>Ketuk menu untuk menambah ke keranjang</span>
         </div>
       </div>
 
@@ -435,174 +515,205 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
       {cart.items.length > 0 && (
         <button
           onClick={() => setCartOpenMobile(true)}
-          className="fixed inset-x-4 bottom-20 z-30 flex items-center justify-between rounded-xl bg-blue-600 px-4 py-3 text-white shadow-lg md:hidden"
+          className="fixed inset-x-4 bottom-20 z-30 flex items-center justify-between rounded-2xl bg-slate-900 px-4 py-3.5 text-white shadow-2xl shadow-slate-900/30 md:hidden"
         >
-          <span className="flex items-center gap-2 font-medium">
-            <ShoppingCart size={18} />
-            {cart.items.reduce((n, i) => n + i.qty, 0)} item
+          <span className="flex items-center gap-2.5 font-semibold">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600">
+              <ShoppingCart size={17} />
+            </span>
+            {cartCount} item
           </span>
-          <span className="font-semibold">{formatRupiah(cart.total())}</span>
+          <span className="flex items-center gap-1 text-lg font-bold">
+            {formatRupiah(cart.total())}
+            <ChevronRight size={18} className="text-slate-400" />
+          </span>
         </button>
       )}
 
       {/* Cart panel */}
       <div
         className={clsx(
-          "w-full shrink-0 flex-col border-l border-slate-200 bg-white md:flex md:w-96",
-          cartOpenMobile
-            ? "fixed inset-0 z-40 flex"
-            : "hidden"
+          "w-full shrink-0 flex-col bg-white md:flex md:w-[400px] md:border-l md:border-slate-200/80",
+          cartOpenMobile ? "fixed inset-0 z-40 flex" : "hidden"
         )}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 p-4">
-          <h2 className="font-semibold text-slate-900">Keranjang</h2>
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between px-5 pb-3 pt-5">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Pesanan</h2>
+            <p className="text-xs text-slate-400">
+              {cartCount > 0 ? `${cartCount} item di keranjang` : "Belum ada item"}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
             {cart.items.length > 0 && (
               <>
                 <button
                   onClick={handleHoldOrder}
                   disabled={holding}
-                  className="text-sm text-blue-600 hover:underline"
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
                 >
                   {holding ? "Menyimpan..." : "Simpan"}
                 </button>
                 <button
                   onClick={() => cart.clear()}
-                  className="text-sm text-red-600 hover:underline"
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
                 >
                   Kosongkan
                 </button>
               </>
             )}
-            <button onClick={() => setCartOpenMobile(false)} className="md:hidden text-slate-500">
-              Tutup
+            <button
+              onClick={() => setCartOpenMobile(false)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 md:hidden"
+            >
+              <X size={16} />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto px-5">
           {cart.items.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-14 text-center">
-              <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-blue-50">
-                <ShoppingBag size={28} className="text-blue-300" />
+            <div className="flex h-full flex-col items-center justify-center pb-10 text-center">
+              <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-50 to-slate-100">
+                <ShoppingBag size={32} className="text-blue-400" />
               </div>
-              <p className="text-sm font-medium text-slate-600">Keranjang masih kosong</p>
-              <p className="mt-0.5 text-xs text-slate-400">Tambah produk untuk memulai transaksi</p>
+              <p className="text-sm font-semibold text-slate-700">Keranjang masih kosong</p>
+              <p className="mt-1 max-w-[200px] text-xs text-slate-400">Ketuk menu di sebelah kiri untuk mulai transaksi</p>
             </div>
           ) : (
-            <ul className="space-y-3">
-              {cart.items.map((item) => (
-                <li key={item.productId} className="space-y-2">
-                  <div className="flex items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
-                      <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                        {item.autoDiscountPercent ? (
-                          <>
-                            <span className="line-through">{formatRupiah(item.basePrice ?? item.price)}</span>
-                            <span className="font-medium text-red-600">
-                              {formatRupiah(item.price)} (-{item.autoDiscountPercent}%)
-                            </span>
-                          </>
-                        ) : cart.memberDiscount && isMemberDiscountEligible(item) ? (
-                          <>
-                            <span className="line-through">{formatRupiah(item.price)}</span>
-                            <span className="font-medium text-violet-600">
-                              {formatRupiah(cart.itemPrice(item))} (Member -{MEMBER_DISCOUNT_PERCENT}%)
-                            </span>
-                          </>
-                        ) : (
-                          formatRupiah(item.price)
-                        )}
-                      </p>
+            <ul className="space-y-2.5 pb-3">
+              {cart.items.map((item) => {
+                const finalPrice = cart.itemPrice(item);
+                const memberApplied = cart.memberDiscount && isMemberDiscountEligible(item) && finalPrice < item.price;
+                return (
+                  <li key={item.productId} className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-100">
+                    <div className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold leading-snug text-slate-900">{item.name}</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
+                          {item.autoDiscountPercent ? (
+                            <>
+                              <span className="line-through">{formatRupiah(item.basePrice ?? item.price)}</span>
+                              <span className="font-semibold text-red-600">
+                                {formatRupiah(item.price)} (-{item.autoDiscountPercent}%)
+                              </span>
+                            </>
+                          ) : memberApplied ? (
+                            <>
+                              <span className="line-through">{formatRupiah(item.price)}</span>
+                              <span className="font-semibold text-violet-600">
+                                {formatRupiah(finalPrice)} (Member -{MEMBER_DISCOUNT_PERCENT}%)
+                              </span>
+                            </>
+                          ) : (
+                            formatRupiah(item.price)
+                          )}
+                        </p>
+                      </div>
+                      <p className="shrink-0 text-sm font-bold text-slate-900">{formatRupiah(finalPrice * item.qty)}</p>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => cart.decrementItem(item.productId)}
-                        className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      >
-                        <Minus size={14} />
-                      </button>
-                      <span className="w-6 text-center text-sm font-medium">{item.qty}</span>
-                      <button
-                        onClick={() => cart.incrementItem(item.productId)}
-                        className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      >
-                        <Plus size={14} />
-                      </button>
-                    </div>
-                    <button
-                      onClick={() => cart.removeItem(item.productId)}
-                      className="text-slate-400 hover:text-red-600"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
 
-                  {item.hasRiceOption && (
-                    <div className="flex gap-1.5 pl-0.5">
-                      {(Object.keys(RICE_OPTION_LABELS) as (keyof typeof RICE_OPTION_LABELS)[]).map((opt) => (
+                    <div className="mt-2.5 flex items-center justify-between">
+                      <div className="flex items-center rounded-xl bg-white p-0.5 ring-1 ring-slate-200">
                         <button
-                          key={opt}
-                          onClick={() => cart.setRiceOption(item.productId, opt)}
-                          className={clsx(
-                            "rounded-full border px-2.5 py-1 text-xs font-medium",
-                            (item.riceOption ?? "putih") === opt
-                              ? "border-amber-500 bg-amber-50 text-amber-700"
-                              : "border-slate-200 text-slate-500 hover:bg-slate-50"
-                          )}
+                          onClick={() => cart.decrementItem(item.productId)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
                         >
-                          {RICE_OPTION_LABELS[opt]}
-                          {opt === "daun_jeruk" && (
-                            <span className="ml-1 text-amber-600">+{formatRupiah(RICE_SURCHARGE)}</span>
-                          )}
+                          <Minus size={15} />
                         </button>
-                      ))}
+                        <span className="w-8 text-center text-sm font-bold text-slate-900">{item.qty}</span>
+                        <button
+                          onClick={() => cart.incrementItem(item.productId)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-700"
+                        >
+                          <Plus size={15} />
+                        </button>
+                      </div>
+                      <button
+                        onClick={() => cart.removeItem(item.productId)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
-                  )}
 
-                  {item.hasDrinkOption && (
-                    <div className="flex flex-wrap gap-1.5 pl-0.5">
-                      {(Object.keys(DRINK_OPTION_LABELS) as (keyof typeof DRINK_OPTION_LABELS)[]).map((opt) => (
-                        <button
-                          key={opt}
-                          onClick={() => cart.setDrinkOption(item.productId, opt)}
-                          className={clsx(
-                            "rounded-full border px-2.5 py-1 text-xs font-medium",
-                            (item.drinkOption ?? "aqua") === opt
-                              ? "border-sky-500 bg-sky-50 text-sky-700"
-                              : "border-slate-200 text-slate-500 hover:bg-slate-50"
-                          )}
-                        >
-                          {DRINK_OPTION_LABELS[opt]} (Gratis)
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </li>
-              ))}
+                    {item.hasRiceOption && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {(Object.keys(RICE_OPTION_LABELS) as (keyof typeof RICE_OPTION_LABELS)[]).map((opt) => (
+                          <button
+                            key={opt}
+                            onClick={() => cart.setRiceOption(item.productId, opt)}
+                            className={clsx(
+                              "rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 transition",
+                              (item.riceOption ?? "putih") === opt
+                                ? "bg-amber-500 text-white ring-amber-500"
+                                : "bg-white text-slate-500 ring-slate-200 hover:bg-slate-50"
+                            )}
+                          >
+                            {RICE_OPTION_LABELS[opt]}
+                            {opt === "daun_jeruk" && <span className="ml-1 opacity-80">+{formatRupiah(RICE_SURCHARGE)}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.hasDrinkOption && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {(Object.keys(DRINK_OPTION_LABELS) as (keyof typeof DRINK_OPTION_LABELS)[]).map((opt) => (
+                          <button
+                            key={opt}
+                            onClick={() => cart.setDrinkOption(item.productId, opt)}
+                            className={clsx(
+                              "rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 transition",
+                              (item.drinkOption ?? "aqua") === opt
+                                ? "bg-sky-500 text-white ring-sky-500"
+                                : "bg-white text-slate-500 ring-slate-200 hover:bg-slate-50"
+                            )}
+                          >
+                            {DRINK_OPTION_LABELS[opt]} (Gratis)
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
 
-        <div className="border-t border-slate-200 p-4 space-y-3">
+        <div className="space-y-3 border-t border-slate-100 p-5">
           <button
             onClick={() => setCustomerPickerOpen(true)}
-            className="flex w-full items-center justify-between rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
+            className={clsx(
+              "flex w-full items-center justify-between rounded-2xl px-3.5 py-3 text-sm transition",
+              selectedCustomer
+                ? "bg-violet-50 ring-1 ring-violet-200"
+                : "border border-dashed border-slate-300 hover:border-slate-400 hover:bg-slate-50"
+            )}
           >
-            <span className="flex items-center gap-2 text-slate-600">
-              <User size={15} />
-              {selectedCustomer ? selectedCustomer.name : "Pilih Member (opsional)"}
-              {selectedCustomer && (
-                <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
-                  Diskon {MEMBER_DISCOUNT_PERCENT}%
+            <span className="flex items-center gap-2.5">
+              <span
+                className={clsx(
+                  "flex h-8 w-8 items-center justify-center rounded-xl",
+                  selectedCustomer ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-500"
+                )}
+              >
+                <User size={16} />
+              </span>
+              <span className="text-left">
+                <span className={clsx("block font-semibold", selectedCustomer ? "text-violet-900" : "text-slate-600")}>
+                  {selectedCustomer ? selectedCustomer.name : "Pilih Member"}
                 </span>
-              )}
+                <span className={clsx("block text-[11px]", selectedCustomer ? "text-violet-600" : "text-slate-400")}>
+                  {selectedCustomer ? `Diskon member ${MEMBER_DISCOUNT_PERCENT}% aktif` : `Opsional · diskon ${MEMBER_DISCOUNT_PERCENT}%`}
+                </span>
+              </span>
             </span>
             {selectedCustomer && (
               <X
-                size={15}
-                className="text-slate-400 hover:text-red-600"
+                size={16}
+                className="text-violet-400 hover:text-red-600"
                 onClick={(e) => {
                   e.stopPropagation();
                   selectCustomer(null);
@@ -611,23 +722,13 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
             )}
           </button>
 
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-slate-500">Subtotal</span>
-            <span className="font-medium">{formatRupiah(cart.subtotal())}</span>
-          </div>
-          {cart.memberDiscountAmount() > 0 && (
-            <div className="-mt-2 flex items-center justify-between text-xs text-violet-600">
-              <span>Sudah termasuk diskon member {MEMBER_DISCOUNT_PERCENT}%</span>
-              <span>-{formatRupiah(cart.memberDiscountAmount())}</span>
-            </div>
-          )}
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-slate-500">Diskon</span>
-            <div className="flex overflow-hidden rounded-lg border border-slate-300">
+            <span className="text-slate-500">Diskon tambahan</span>
+            <div className="flex overflow-hidden rounded-xl ring-1 ring-slate-200">
               <Input
                 type="number"
                 min={0}
-                className="h-8 w-20 rounded-none border-none text-right shadow-none focus:ring-0"
+                className="h-9 w-24 rounded-none border-none text-right shadow-none focus:ring-0"
                 value={cart.discount || ""}
                 onChange={(e) => cart.setDiscount(Number(e.target.value) || 0)}
                 placeholder="0"
@@ -635,29 +736,45 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
               <button
                 type="button"
                 onClick={() => cart.setDiscountType(cart.discountType === "amount" ? "percent" : "amount")}
-                className="shrink-0 border-l border-slate-300 bg-slate-50 px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="shrink-0 bg-slate-100 px-3 text-xs font-bold text-slate-600 hover:bg-slate-200"
               >
                 {cart.discountType === "percent" ? "%" : "Rp"}
               </button>
             </div>
           </div>
-          {cart.discountType === "percent" && cart.discount > 0 && (
-            <div className="flex items-center justify-end text-xs text-slate-400">
-              -{formatRupiah(cart.discountAmount())}
+
+          <div className="rounded-2xl bg-slate-900 p-4 text-white shadow-xl shadow-slate-900/20">
+            <div className="space-y-1.5 text-sm">
+              <div className="flex items-center justify-between text-slate-300">
+                <span>Subtotal</span>
+                <span className="font-medium text-white">{formatRupiah(cart.subtotal())}</span>
+              </div>
+              {cart.memberDiscountAmount() > 0 && (
+                <div className="flex items-center justify-between text-xs text-violet-300">
+                  <span>Termasuk diskon member {MEMBER_DISCOUNT_PERCENT}%</span>
+                  <span>-{formatRupiah(cart.memberDiscountAmount())}</span>
+                </div>
+              )}
+              {cart.discountAmount() > 0 && (
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Diskon{cart.discountType === "percent" ? ` ${cart.discount}%` : ""}</span>
+                  <span className="text-red-300">-{formatRupiah(cart.discountAmount())}</span>
+                </div>
+              )}
             </div>
-          )}
-          <div className="flex items-center justify-between border-t border-dashed border-slate-200 pt-3 text-base font-semibold">
-            <span>Total</span>
-            <span className="text-blue-600">{formatRupiah(cart.total())}</span>
+            <div className="mt-3 flex items-end justify-between border-t border-white/10 pt-3">
+              <span className="text-sm text-slate-300">Total</span>
+              <span className="text-3xl font-black tracking-tight">{formatRupiah(cart.total())}</span>
+            </div>
+            <button
+              disabled={cart.items.length === 0}
+              onClick={() => setPaymentOpen(true)}
+              className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-base font-bold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 disabled:shadow-none"
+            >
+              Bayar
+              {cart.items.length > 0 && <ChevronRight size={20} />}
+            </button>
           </div>
-          <Button
-            className="w-full"
-            size="lg"
-            disabled={cart.items.length === 0}
-            onClick={() => setPaymentOpen(true)}
-          >
-            Bayar
-          </Button>
         </div>
       </div>
 

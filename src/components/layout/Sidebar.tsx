@@ -92,18 +92,19 @@ export function Sidebar({
   return (
     <>
       {/* Sidebar desktop */}
-      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white md:flex">
-        <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-            <Store size={18} />
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-y-auto bg-slate-950 text-slate-300 md:flex">
+        <div className="flex items-center gap-3 px-5 py-5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-lg shadow-blue-600/30">
+            <Store size={20} />
           </div>
           <div className="min-w-0 leading-tight">
-            <p className="truncate font-semibold text-slate-900">Kasir App</p>
-            {storeName && <p className="truncate text-xs text-slate-400">{storeName}</p>}
+            <p className="truncate font-bold text-white">Kasir App</p>
+            {storeName && <p className="truncate text-xs text-slate-500">{storeName}</p>}
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
+        <nav className="flex-1 space-y-1 px-3 py-2">
+          <p className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-widest text-slate-600">Menu</p>
           {items.map((item) => {
             const active = pathname.startsWith(item.href);
             return (
@@ -111,43 +112,49 @@ export function Sidebar({
                 key={item.href}
                 href={item.href}
                 className={clsx(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-blue-50 text-blue-700"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                  active ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"
                 )}
               >
-                <item.icon size={18} />
+                {active && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-500" />}
+                <span className={clsx(active ? "text-blue-400" : "")}>
+                  <item.icon size={18} />
+                </span>
                 {item.label}
               </Link>
             );
           })}
           <button
             onClick={() => setPrinterModalOpen(true)}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
           >
             <Printer size={18} />
             Sambungkan Printer
           </button>
         </nav>
 
-        <div className="border-t border-slate-100 px-3 py-4">
-          <div className="mb-2 px-3 text-xs text-slate-500">
-            <p className="truncate font-medium text-slate-700">{fullName}</p>
-            <p className="capitalize">{role}</p>
+        <div className="m-3 rounded-2xl bg-white/5 p-3">
+          <div className="mb-3 flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-sm font-bold text-white">
+              {fullName.trim().charAt(0).toUpperCase() || "?"}
+            </div>
+            <div className="min-w-0 text-xs">
+              <p className="truncate font-semibold text-white">{fullName}</p>
+              <p className="capitalize text-slate-500">{role}</p>
+            </div>
           </div>
           <button
             onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/15 hover:text-red-300"
           >
-            <LogOut size={18} />
+            <LogOut size={16} />
             Keluar
           </button>
         </div>
       </aside>
 
       {/* Bottom nav mobile - dibatasi biar gak penuh sesak */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-white/10 bg-slate-950 px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
         {mobilePrimary.map((item) => {
           const active = pathname.startsWith(item.href);
           return (
@@ -156,10 +163,17 @@ export function Sidebar({
               href={item.href}
               className={clsx(
                 "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
-                active ? "text-blue-600" : "text-slate-500"
+                active ? "text-white" : "text-slate-500"
               )}
             >
-              <item.icon size={20} />
+              <span
+                className={clsx(
+                  "flex h-7 w-12 items-center justify-center rounded-full transition",
+                  active ? "bg-blue-600 text-white" : ""
+                )}
+              >
+                <item.icon size={19} />
+              </span>
               {item.label}
             </Link>
           );
@@ -168,10 +182,17 @@ export function Sidebar({
           onClick={() => setMoreOpen(true)}
           className={clsx(
             "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
-            isMoreActive ? "text-blue-600" : "text-slate-500"
+            isMoreActive ? "text-white" : "text-slate-500"
           )}
         >
-          <MoreHorizontal size={20} />
+          <span
+            className={clsx(
+              "flex h-7 w-12 items-center justify-center rounded-full transition",
+              isMoreActive ? "bg-blue-600 text-white" : ""
+            )}
+          >
+            <MoreHorizontal size={19} />
+          </span>
           Lainnya
         </button>
       </nav>
