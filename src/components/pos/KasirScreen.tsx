@@ -5,7 +5,14 @@ import { Search, Plus, Minus, Trash2, ShoppingCart, User, X, PackageOpen, Shoppi
 import clsx from "clsx";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { useCartStore, RICE_SURCHARGE, MEMBER_DISCOUNT_PERCENT, isMemberDiscountEligible } from "@/store/cart-store";
+import {
+  useCartStore,
+  RICE_SURCHARGE,
+  MEMBER_DISCOUNT_PERCENT,
+  PROMO_DONAT,
+  isMemberDiscountEligible,
+  isPromoDonatActive,
+} from "@/store/cart-store";
 import { usePrinterStore } from "@/store/printer-store";
 import { formatRupiah } from "@/lib/utils/currency";
 import { generateTransactionNumber } from "@/lib/utils/transaction-number";
@@ -22,6 +29,34 @@ const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   addon: "Add On",
   paket: "Paket",
 };
+
+type Brand = "naslur" | "moyu";
+
+const BRAND_LABELS: Record<Brand, string> = { naslur: "Naslur", moyu: "Moyu" };
+
+/** Urutan kategori di Kasir - yang gak ada di daftar ini ditaruh belakang (urut abjad). */
+const CATEGORY_ORDER = [
+  "main menu",
+  "add on",
+  "cemilan",
+  "minuman",
+  "promo",
+  "grab",
+  "donat",
+  "dessert",
+  "kopi",
+  "non kopi",
+];
+
+function brandOf(category: Pick<Category, "brand"> | null | undefined): Brand {
+  return category?.brand === "moyu" ? "moyu" : "naslur";
+}
+
+function categoryRank(category: Pick<Category, "name" | "brand"> | null | undefined) {
+  const brandRank = brandOf(category) === "naslur" ? 0 : 1000;
+  const idx = CATEGORY_ORDER.indexOf((category?.name ?? "").trim().toLowerCase());
+  return brandRank + (idx === -1 ? 500 : idx);
+}
 
 const RICE_OPTION_LABELS: Record<"putih" | "daun_jeruk", string> = {
   putih: "Nasi Putih",
@@ -75,6 +110,7 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
   const [products, setProducts] = useState(initialProducts);
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState<string | "all">("all");
+  const [brand, setBrand] = useState<Brand | "all">("all");
   const [typeFilter, setTypeFilter] = useState<ItemType | "all">("all");
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -117,25 +153,45 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
 
 
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const matchSearch =
         p.name.toLowerCase().includes(search.toLowerCase()) ||
         (p.barcode ?? "").includes(search) ||
         (p.sku ?? "").toLowerCase().includes(search.toLowerCase());
       const matchCategory = categoryId === "all" || p.category_id === categoryId;
       const matchType = typeFilter === "all" || p.item_type === typeFilter;
-      return matchSearch && matchCategory && matchType;
+      const matchBrand = brand === "all" || brandOf(p.category) === brand;
+      return matchSearch && matchCategory && matchType && matchBrand;
     });
-  }, [products, search, categoryId, typeFilter]);
+    // Naslur dulu, baru Moyu; di dalamnya urut kategori lalu nama.
+    return list.sort(
+      (a, b) => categoryRank(a.category) - categoryRank(b.category) || a.name.localeCompare(b.name)
+    );
+  }, [products, search, categoryId, typeFilter, brand]);
 
-  /** Jumlah menu per kategori (buat angka kecil di tombol kategori). */
+  /** Jumlah menu per kategori (buat angka kecil di tombol kategori) - ikut filter grup. */
   const categoryCounts = useMemo(() => {
-    const counts = new Map<string, number>([["all", products.length]]);
-    for (const p of products) {
+    const inBrand = products.filter((p) => brand === "all" || brandOf(p.category) === brand);
+    const counts = new Map<string, number>([["all", inBrand.length]]);
+    for (const p of inBrand) {
       if (p.category_id) counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1);
     }
     return counts;
-  }, [products]);
+  }, [products, brand]);
+
+  /** Kategori yang ditampilkan: sesuai grup, yang ada menunya aja, urut Naslur lalu Moyu. */
+  const visibleCategories = useMemo(
+    () =>
+      categories
+        .filter((c) => (brand === "all" || brandOf(c) === brand) && (categoryCounts.get(c.id) ?? 0) > 0)
+        .sort((a, b) => categoryRank(a) - categoryRank(b) || a.name.localeCompare(b.name)),
+    [categories, brand, categoryCounts]
+  );
+
+  function chooseBrand(next: Brand | "all") {
+    setBrand(next);
+    setCategoryId("all");
+  }
 
   async function refreshProducts() {
     const supabase = createClient();
@@ -229,7 +285,9 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
         price: number;
         qty: number;
         subtotal: number;
-      }[] = cart.items.map((item) => {
+      }[] = [];
+      const promoFree = cart.promoFreeQty();
+      for (const item of cart.items) {
         const baseDescription = products.find((p) => p.id === item.productId)?.description ?? null;
         const finalPrice = cart.itemPrice(item);
         const discountNote = item.autoDiscountPercent
@@ -237,16 +295,32 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
           : finalPrice < item.price
             ? `Diskon member ${MEMBER_DISCOUNT_PERCENT}%`
             : null;
-        return {
-          transaction_id: transaction.id,
-          product_id: item.productId,
-          product_name: cartItemDisplayName(item),
-          item_description: [baseDescription, discountNote].filter(Boolean).join(" - ") || null,
-          price: finalPrice,
-          qty: item.qty,
-          subtotal: finalPrice * item.qty,
-        };
-      });
+        const freeQty = promoFree[item.productId] ?? 0;
+        const paidQty = item.qty - freeQty;
+        if (paidQty > 0) {
+          items.push({
+            transaction_id: transaction.id,
+            product_id: item.productId,
+            product_name: cartItemDisplayName(item),
+            item_description: [baseDescription, discountNote].filter(Boolean).join(" - ") || null,
+            price: finalPrice,
+            qty: paidQty,
+            subtotal: finalPrice * paidQty,
+          });
+        }
+        // Donat gratis dari promo beli 5 gratis 1 - baris sendiri harga 0 biar jelas di struk.
+        if (freeQty > 0) {
+          items.push({
+            transaction_id: transaction.id,
+            product_id: item.productId,
+            product_name: cartItemDisplayName(item),
+            item_description: `Gratis ${PROMO_DONAT.label}`,
+            price: 0,
+            qty: freeQty,
+            subtotal: 0,
+          });
+        }
+      }
 
       // Full Paket (Naslur Komplit) termasuk 1 minuman gratis + kerupuk gratis - dicatat
       // sebagai baris struk tersendiri (harga 0) biar tetap kecetak & ikut potong stok kalau
@@ -318,6 +392,10 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
     }
   }
 
+  const promoActive = isPromoDonatActive();
+  const promoFree = cart.promoFreeQty();
+  const donatQty = cart.items.reduce((n, i) => n + (i.promoGroup === "donat" ? i.qty : 0), 0);
+
   const cartQty = (productId: string) => cart.items.find((i) => i.productId === productId)?.qty ?? 0;
   const cartCount = cart.items.reduce((n, i) => n + i.qty, 0);
 
@@ -359,13 +437,47 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
             </button>
           </div>
 
-          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            {[{ id: "all", name: "Semua" }, ...categories].map((c) => {
+          <div className="mb-3 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 sm:inline-grid sm:w-auto sm:min-w-[360px]">
+            {(["all", "naslur", "moyu"] as const).map((b) => (
+              <button
+                key={b}
+                onClick={() => chooseBrand(b)}
+                className={clsx(
+                  "rounded-xl px-4 py-2 text-sm font-bold transition",
+                  brand === b
+                    ? b === "naslur"
+                      ? "bg-orange-500 text-white shadow-md shadow-orange-500/30"
+                      : b === "moyu"
+                        ? "bg-pink-500 text-white shadow-md shadow-pink-500/30"
+                        : "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                )}
+              >
+                {b === "all" ? "Semua" : BRAND_LABELS[b]}
+              </button>
+            ))}
+          </div>
+
+          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
+            {[{ id: "all", name: "Semua", brand: undefined } as Pick<Category, "id" | "name" | "brand">, ...visibleCategories].map((c, idx, arr) => {
               const active = categoryId === c.id;
               const count = categoryCounts.get(c.id) ?? 0;
+              const prev = arr[idx - 1];
+              const brandStart =
+                brand === "all" && c.id !== "all" && (!prev || prev.id === "all" || brandOf(prev) !== brandOf(c));
               return (
+                <div key={c.id} className="flex shrink-0 items-center gap-2">
+                {brandStart && (
+                  <span
+                    className={clsx(
+                      "ml-1 shrink-0 text-[11px] font-bold uppercase tracking-wider",
+                      brandOf(c) === "moyu" ? "text-pink-500" : "text-orange-500"
+                    )}
+                  >
+                    {BRAND_LABELS[brandOf(c)]}
+                  </span>
+                )}
                 <button
-                  key={c.id}
                   onClick={() => setCategoryId(c.id)}
                   className={clsx(
                     "flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition",
@@ -384,6 +496,7 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
                     {count}
                   </span>
                 </button>
+                </div>
               );
             })}
           </div>
@@ -582,8 +695,17 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
             </div>
           ) : (
             <ul className="space-y-2.5 pb-3">
+              {promoActive && donatQty > 0 && (
+                <li className="rounded-2xl bg-pink-50 px-3 py-2 text-xs font-medium text-pink-700 ring-1 ring-pink-100">
+                  {PROMO_DONAT.label} donat aktif - tiap {PROMO_DONAT.every} donat, 1 termurah gratis.
+                  {donatQty % PROMO_DONAT.every !== 0 && donatQty > 0 && (
+                    <span className="font-bold"> Tambah {PROMO_DONAT.every - (donatQty % PROMO_DONAT.every)} donat lagi buat dapat gratis.</span>
+                  )}
+                </li>
+              )}
               {cart.items.map((item) => {
                 const finalPrice = cart.itemPrice(item);
+                const freeQty = promoFree[item.productId] ?? 0;
                 const memberApplied = cart.memberDiscount && isMemberDiscountEligible(item) && finalPrice < item.price;
                 return (
                   <li key={item.productId} className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-100">
@@ -610,7 +732,14 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
                           )}
                         </p>
                       </div>
-                      <p className="shrink-0 text-sm font-bold text-slate-900">{formatRupiah(finalPrice * item.qty)}</p>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-bold text-slate-900">{formatRupiah(cart.lineTotal(item))}</p>
+                        {freeQty > 0 && (
+                          <span className="mt-0.5 inline-block rounded-md bg-pink-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {freeQty} GRATIS
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between">
@@ -749,6 +878,12 @@ export function KasirScreen({ initialProducts, categories, storeSettings, employ
                 <span>Subtotal</span>
                 <span className="font-medium text-white">{formatRupiah(cart.subtotal())}</span>
               </div>
+              {cart.promoDiscountAmount() > 0 && (
+                <div className="flex items-center justify-between text-xs text-pink-300">
+                  <span>Termasuk {PROMO_DONAT.label} donat</span>
+                  <span>-{formatRupiah(cart.promoDiscountAmount())}</span>
+                </div>
+              )}
               {cart.memberDiscountAmount() > 0 && (
                 <div className="flex items-center justify-between text-xs text-violet-300">
                   <span>Termasuk diskon member {MEMBER_DISCOUNT_PERCENT}%</span>

@@ -15,6 +15,23 @@ export function isMemberDiscountEligible(item: Pick<CartItem, "autoDiscountPerce
   return !item.autoDiscountPercent;
 }
 
+/** Promo Moyu: beli 5 gratis 1 donat. Rasa bebas campur, yang gratis yang termurah. */
+export const PROMO_DONAT = {
+  start: "2027-01-01",
+  end: "2027-01-31",
+  /** Tiap kelipatan ini di keranjang, 1 donat gratis. */
+  every: 6,
+  label: "Promo Beli 5 Gratis 1",
+} as const;
+
+/** Nama kategori produk yang ikut promo donat. */
+export const PROMO_DONAT_CATEGORY = "donat";
+
+export function isPromoDonatActive(now = new Date()) {
+  const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(now);
+  return d >= PROMO_DONAT.start && d <= PROMO_DONAT.end;
+}
+
 export interface CartItem {
   productId: string;
   name: string;
@@ -28,6 +45,8 @@ export interface CartItem {
   riceOption?: RiceOption;
   hasDrinkOption?: boolean;
   drinkOption?: DrinkOption;
+  /** Diisi "donat" kalau produk ini ikut promo beli 5 gratis 1. */
+  promoGroup?: "donat";
 }
 
 function computeEffectivePrice(
@@ -53,6 +72,12 @@ interface CartState {
   itemPrice: (item: CartItem) => number;
   /** Total potongan dari diskon member di keranjang ini. */
   memberDiscountAmount: () => number;
+  /** Jumlah donat gratis per productId (promo beli 5 gratis 1). */
+  promoFreeQty: () => Record<string, number>;
+  /** Total potongan dari promo donat. */
+  promoDiscountAmount: () => number;
+  /** Total bayar satu baris keranjang (sudah dikurangi promo & diskon member). */
+  lineTotal: (item: CartItem) => number;
   addItem: (product: Product) => void;
   incrementItem: (productId: string) => void;
   decrementItem: (productId: string) => void;
@@ -82,8 +107,40 @@ export const useCartStore = create<CartState>((set, get) => ({
     return Math.round(item.price * (1 - MEMBER_DISCOUNT_PERCENT / 100));
   },
 
-  memberDiscountAmount: () =>
-    get().items.reduce((sum, i) => sum + (i.price - get().itemPrice(i)) * i.qty, 0),
+  memberDiscountAmount: () => {
+    const free = get().promoFreeQty();
+    return get().items.reduce(
+      (sum, i) => sum + (i.price - get().itemPrice(i)) * (i.qty - (free[i.productId] ?? 0)),
+      0
+    );
+  },
+
+  promoFreeQty: () => {
+    const result: Record<string, number> = {};
+    if (!isPromoDonatActive()) return result;
+    const donat = get().items.filter((i) => i.promoGroup === "donat" && i.qty > 0);
+    const totalQty = donat.reduce((sum, i) => sum + i.qty, 0);
+    let remaining = Math.floor(totalQty / PROMO_DONAT.every);
+    // Yang gratis donat termurah dulu.
+    const sorted = [...donat].sort((a, b) => a.price - b.price);
+    for (const item of sorted) {
+      if (remaining <= 0) break;
+      const take = Math.min(item.qty, remaining);
+      result[item.productId] = take;
+      remaining -= take;
+    }
+    return result;
+  },
+
+  promoDiscountAmount: () => {
+    const free = get().promoFreeQty();
+    return get().items.reduce((sum, i) => sum + i.price * (free[i.productId] ?? 0), 0);
+  },
+
+  lineTotal: (item) => {
+    const free = get().promoFreeQty()[item.productId] ?? 0;
+    return get().itemPrice(item) * (item.qty - free);
+  },
 
   addItem: (product) =>
     set((state) => {
@@ -110,6 +167,10 @@ export const useCartStore = create<CartState>((set, get) => ({
             riceOption,
             hasDrinkOption: product.has_drink_option,
             drinkOption: product.has_drink_option ? ("aqua" as const) : undefined,
+            promoGroup:
+              product.category?.name?.trim().toLowerCase() === PROMO_DONAT_CATEGORY
+                ? ("donat" as const)
+                : undefined,
           },
         ],
       };
@@ -170,7 +231,7 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   clear: () => set({ items: [], discount: 0, discountType: "amount" }),
 
-  subtotal: () => get().items.reduce((sum, i) => sum + get().itemPrice(i) * i.qty, 0),
+  subtotal: () => get().items.reduce((sum, i) => sum + get().lineTotal(i), 0),
 
   discountAmount: () => {
     const { discount, discountType } = get();

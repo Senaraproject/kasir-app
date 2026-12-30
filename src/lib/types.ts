@@ -35,6 +35,8 @@ export interface Employee {
 export interface Category {
   id: string;
   name: string;
+  /** Grup menu: Naslur atau Moyu (kosong = Naslur, sebelum migration 020). */
+  brand?: "naslur" | "moyu";
   created_at: string;
 }
 

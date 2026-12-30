@@ -224,10 +224,10 @@ function Heatmap({ jam }: { jam: AnalisaData["jam"] }) {
         {hover ? (
           <>
             <span className="font-semibold text-slate-900">
-              {HARI[hover.hari]} {jamLabel(hover.jam)}â€“{jamLabel(hover.jam + 1)}
+              {HARI[hover.hari]} {jamLabel(hover.jam)}–{jamLabel(hover.jam + 1)}
             </span>
-            {" Â· "}
-            {hover.transaksi} transaksi Â· {rupiahRingkas(hover.omzet)}
+            {" · "}
+            {hover.transaksi} transaksi · {rupiahRingkas(hover.omzet)}
           </>
         ) : (
           <span className="text-slate-400">Arahkan / ketuk kotak untuk lihat detail</span>
@@ -307,13 +307,16 @@ export function AnalisaScreen({
   const [produkBy, setProdukBy] = useState<"omzet" | "qty">("omzet");
   const [showAllProduk, setShowAllProduk] = useState(false);
   const [trendView, setTrendView] = useState<"grafik" | "tabel">("grafik");
+  const [brand, setBrand] = useState<"all" | "naslur" | "moyu">("all");
 
-  async function load(from: string, to: string) {
+  async function load(from: string, to: string, brandKey = brand) {
     setLoading(true);
     const { data: res, error: err } = await createClient().rpc("analisa_bisnis", {
       p_from: from,
       p_to: to,
       p_grain: autoGrain(from, to),
+      // p_brand baru ada setelah migration 020 - dikirim cuma kalau difilter.
+      ...(brandKey === "all" ? {} : { p_brand: brandKey }),
     });
     setLoading(false);
     if (err) {
@@ -323,6 +326,11 @@ export function AnalisaScreen({
     setError(null);
     setData(res as AnalisaData);
     setShowAllProduk(false);
+  }
+
+  function pickBrand(next: "all" | "naslur" | "moyu") {
+    setBrand(next);
+    load(data?.periode.from ?? custom.from, data?.periode.to ?? custom.to, next);
   }
 
   function pickPreset(key: Exclude<PresetKey, "custom">) {
@@ -346,13 +354,28 @@ export function AnalisaScreen({
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Analisa Bisnis</h1>
         <p className="text-sm text-slate-500">
           {data
-            ? `${formatTanggal(data.periode.from)} â€“ ${formatTanggal(data.periode.to)} Â· dibandingkan dengan ${formatTanggal(
+            ? `${formatTanggal(data.periode.from)} – ${formatTanggal(data.periode.to)} · dibandingkan dengan ${formatTanggal(
                 data.periode.prev_from
-              )} â€“ ${formatTanggal(data.periode.prev_to)}`
+              )} – ${formatTanggal(data.periode.prev_to)}`
             : "Perkembangan penjualan & menu"}
         </p>
       </div>
       <div className="flex flex-col gap-2">
+        <div className="inline-flex self-start rounded-xl bg-slate-100 p-1 lg:self-end">
+          {(["all", "naslur", "moyu"] as const).map((b) => (
+            <button
+              key={b}
+              onClick={() => pickBrand(b)}
+              disabled={loading}
+              className={clsx(
+                "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
+                brand === b ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              {b === "all" ? "Semua" : b === "naslur" ? "Naslur" : "Moyu"}
+            </button>
+          ))}
+        </div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
           {PRESETS.map((p) => (
             <button
@@ -384,7 +407,7 @@ export function AnalisaScreen({
             onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
             className="rounded-lg bg-white px-2 py-1 text-slate-700 ring-1 ring-slate-200"
           />
-          <span className="text-slate-400">â€“</span>
+          <span className="text-slate-400">–</span>
           <input
             type="date"
             value={custom.to}
@@ -514,7 +537,7 @@ export function AnalisaScreen({
         <div className="lg:col-span-3">
           <Card
             title="Menu Paling Diminati"
-            sub="Dibandingkan dengan periode sebelumnya Â· menu gratis/bonus tidak dihitung"
+            sub="Dibandingkan dengan periode sebelumnya · menu gratis/bonus tidak dihitung"
             right={
               <Segmented
                 value={produkBy}
@@ -535,7 +558,7 @@ export function AnalisaScreen({
                     label: p.nama,
                     sub:
                       produkBy === "omzet"
-                        ? `${p.qty.toLocaleString("id-ID")} porsi Â· ${formatPct(totalProdukOmzet ? (p.omzet / totalProdukOmzet) * 100 : 0)}`
+                        ? `${p.qty.toLocaleString("id-ID")} porsi · ${formatPct(totalProdukOmzet ? (p.omzet / totalProdukOmzet) * 100 : 0)}`
                         : rupiahRingkas(p.omzet),
                     value: produkBy === "omzet" ? p.omzet : p.qty,
                     display: produkBy === "omzet" ? rupiahRingkas(p.omzet) : `${p.qty.toLocaleString("id-ID")}`,
