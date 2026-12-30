@@ -17,7 +17,7 @@ export function isMemberDiscountEligible(item: Pick<CartItem, "autoDiscountPerce
 
 /** Promo Moyu: beli 5 gratis 1 donat. Rasa bebas campur, yang gratis yang termurah. */
 export const PROMO_DONAT = {
-  start: "2027-01-01",
+  start: "2026-12-30",
   end: "2027-01-31",
   /** Tiap kelipatan ini di keranjang, 1 donat gratis. */
   every: 6,
