@@ -79,7 +79,7 @@ begin
   perform pg_temp.menu(null, 'Donat Meses', 10000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Choco Kacang', 10000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Oreo', 13000, c_donat, 'default');
-  perform pg_temp.menu(null, 'Donat Nutella', 13000, c_donat, 'default');
+  perform pg_temp.menu(null, 'Donat Nutella', 15000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Tiramisu', 13000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Creme Brulee', 13000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Biscoff', 15000, c_donat, 'default');
@@ -95,18 +95,24 @@ begin
   perform pg_temp.menu(null, 'Tang Yuan Oreo Cookies & Cream', 28000, c_dessert, 'default');
   perform pg_temp.menu(null, 'Taiwanese Dessert', 30000, c_dessert, 'default');
 
+  -- Keterangan sesuai menu Moyu (ikut tampil di kartu menu & struk)
+  update products set description = 'Kuah cream milk tea', updated_at = now()
+  where name like 'Tang Yuan %' and category_id = c_dessert;
+  update products set description = 'QQ ball, popping boba, oolong jelly, cincau, mango pudding', updated_at = now()
+  where name = 'Taiwanese Dessert' and category_id = c_dessert;
+
   -- Kopi (Okki diganti nama)
-  perform pg_temp.menu(array['Okki Americano'], 'Americano', 24000, c_kopi, 'default');
-  perform pg_temp.menu(array['Okki coffee latte'], 'Coffee Latte', 26000, c_kopi, 'default');
+  perform pg_temp.menu(array['Okki Americano', 'Americano'], 'Moyu Americano', 24000, c_kopi, 'default');
+  perform pg_temp.menu(array['Okki coffee latte', 'Coffee Latte'], 'Moyu Coffee Latte', 26000, c_kopi, 'default');
   perform pg_temp.menu(null, 'Caramel Coffee Latte', 26000, c_kopi, 'default');
   perform pg_temp.menu(null, 'Vanilla Coffee Latte', 26000, c_kopi, 'default');
   perform pg_temp.menu(null, 'Pandan Coffee Latte', 26000, c_kopi, 'default');
-  perform pg_temp.menu(array['Okki Cappucino', 'Okki Cappuccino'], 'Cappuccino', 27000, c_kopi, 'default');
+  perform pg_temp.menu(array['Okki Cappucino', 'Okki Cappuccino', 'Cappuccino'], 'Moyu Cappuccino', 27000, c_kopi, 'default');
   perform pg_temp.menu(null, 'Aren Coffee Latte', 28000, c_kopi, 'default');
 
   -- Non Kopi
-  perform pg_temp.menu(array['Okki Chocolate'], 'Chocolate', 29000, c_nonkopi, 'default');
-  perform pg_temp.menu(array['Okki mint chocolate'], 'Mint Chocolate', 31000, c_nonkopi, 'default');
+  perform pg_temp.menu(array['Okki Chocolate', 'Chocolate'], 'Moyu Chocolate', 29000, c_nonkopi, 'default');
+  perform pg_temp.menu(array['Okki mint chocolate', 'Mint Chocolate'], 'Moyu Mint Chocolate', 31000, c_nonkopi, 'default');
   perform pg_temp.menu(null, 'Matcha Latte', 32000, c_nonkopi, 'default');
   perform pg_temp.menu(null, 'Foamy Matcha', 32000, c_nonkopi, 'default');
 
