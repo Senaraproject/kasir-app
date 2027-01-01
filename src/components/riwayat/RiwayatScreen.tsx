@@ -12,6 +12,18 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { TransactionDetailModal } from "@/components/riwayat/TransactionDetailModal";
 import type { PaymentMethod, Transaction } from "@/lib/types";
+import { BrandBadge, BrandTabs } from "@/components/brand/BrandTabs";
+import {
+  BRANDS,
+  BRAND_LABELS,
+  brandSplit,
+  brandValue,
+  hasBrand,
+  itemBrand,
+  transactionBrands,
+  type BrandFilter,
+  type BrandMap,
+} from "@/lib/utils/brand";
 
 function toDateInputValue(d: Date) {
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -42,9 +54,11 @@ type Tab = "transaksi" | "produk";
 export function RiwayatScreen({
   initialTransactions,
   canCancel,
+  brandMap,
 }: {
   initialTransactions: Transaction[];
   canCancel: boolean;
+  brandMap: BrandMap;
 }) {
   const [transactions, setTransactions] = useState(initialTransactions);
   const [loading, setLoading] = useState(false);
@@ -53,6 +67,7 @@ export function RiwayatScreen({
   const [selectedDay, setSelectedDay] = useState(() => toDateInputValue(new Date()));
   const [paymentFilter, setPaymentFilter] = useState<PaymentMethod | "all">("all");
   const [tab, setTab] = useState<Tab>("transaksi");
+  const [brand, setBrand] = useState<BrandFilter>("all");
 
   async function loadDay(day: string) {
     setLoading(true);
@@ -94,40 +109,65 @@ export function RiwayatScreen({
     loadDay(selectedDay);
   }
 
-  const completed = useMemo(() => transactions.filter((t) => t.status === "selesai"), [transactions]);
+  /** Transaksi yang isinya ada menu grup terpilih. */
+  const brandTransactions = useMemo(
+    () => transactions.filter((t) => hasBrand(t, brandMap, brand)),
+    [transactions, brandMap, brand]
+  );
+
+  const completed = useMemo(() => brandTransactions.filter((t) => t.status === "selesai"), [brandTransactions]);
+
+  /** Omzet per grup hari ini (transaksi selesai). */
+  const perBrand = useMemo(() => {
+    const result = { naslur: { omzet: 0, trx: 0 }, moyu: { omzet: 0, trx: 0 } };
+    for (const t of transactions) {
+      if (t.status !== "selesai") continue;
+      const split = brandSplit(t, brandMap);
+      for (const b of BRANDS) {
+        if (hasBrand(t, brandMap, b)) {
+          result[b].omzet += split[b];
+          result[b].trx += 1;
+        }
+      }
+    }
+    return result;
+  }, [transactions, brandMap]);
+
+  const value = (t: Transaction) => brandValue(t, brandMap, brand);
 
   const paymentBreakdown = useMemo(() => {
     const map = new Map<string, { count: number; total: number }>();
     for (const t of completed) {
       const entry = map.get(t.payment_method) ?? { count: 0, total: 0 };
       entry.count += 1;
-      entry.total += t.total;
+      entry.total += brandValue(t, brandMap, brand);
       map.set(t.payment_method, entry);
     }
     return Array.from(map.entries())
       .map(([method, v]) => ({ method: method as PaymentMethod, ...v }))
       .sort((a, b) => b.total - a.total);
-  }, [completed]);
+  }, [completed, brandMap, brand]);
 
   const filtered = useMemo(
     () =>
-      transactions.filter(
+      brandTransactions.filter(
         (t) =>
           t.transaction_number.toLowerCase().includes(search.toLowerCase()) &&
           (paymentFilter === "all" || t.payment_method === paymentFilter)
       ),
-    [transactions, search, paymentFilter]
+    [brandTransactions, search, paymentFilter]
   );
 
   const filteredTotal = useMemo(
-    () => filtered.filter((t) => t.status === "selesai").reduce((sum, t) => sum + t.total, 0),
-    [filtered]
+    () => filtered.filter((t) => t.status === "selesai").reduce((sum, t) => sum + brandValue(t, brandMap, brand), 0),
+    [filtered, brandMap, brand]
   );
 
   const soldProducts = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; revenue: number }>();
     for (const t of filtered.filter((t) => t.status === "selesai")) {
       for (const item of t.items ?? []) {
+        if (brand !== "all" && itemBrand(item, brandMap) !== brand) continue;
         const entry = map.get(item.product_name) ?? { name: item.product_name, qty: 0, revenue: 0 };
         entry.qty += item.qty;
         entry.revenue += item.subtotal;
@@ -135,7 +175,7 @@ export function RiwayatScreen({
       }
     }
     return Array.from(map.values()).sort((a, b) => b.qty - a.qty);
-  }, [filtered]);
+  }, [filtered, brandMap, brand]);
 
   const isToday = selectedDay === toDateInputValue(new Date());
 
@@ -199,6 +239,29 @@ export function RiwayatScreen({
         </div>
       </div>
 
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <BrandTabs
+          value={brand}
+          onChange={(b) => {
+            setBrand(b);
+            setPaymentFilter("all");
+          }}
+        />
+        <div className="flex flex-wrap gap-2 text-xs">
+          {BRANDS.map((b) => (
+            <span
+              key={b}
+              className={clsx(
+                "rounded-lg px-2.5 py-1.5 font-medium",
+                b === "naslur" ? "bg-orange-50 text-orange-700" : "bg-pink-50 text-pink-700"
+              )}
+            >
+              {BRAND_LABELS[b]}: <span className="font-bold">{formatRupiah(perBrand[b].omzet)}</span> ({perBrand[b].trx} trx)
+            </span>
+          ))}
+        </div>
+      </div>
+
       {/* Ringkasan metode pembayaran - klik buat filter, bisa di-scroll ke samping */}
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         <button
@@ -211,7 +274,7 @@ export function RiwayatScreen({
           )}
         >
           Semua Metode
-          <span className="font-semibold">{formatRupiah(completed.reduce((s, t) => s + t.total, 0))}</span>
+          <span className="font-semibold">{formatRupiah(completed.reduce((s, t) => s + value(t), 0))}</span>
         </button>
         {paymentBreakdown.map((p) => (
           <button
@@ -303,7 +366,12 @@ export function RiwayatScreen({
                         className="cursor-pointer hover:bg-slate-50"
                       >
                         <td className="px-4 py-3 font-mono text-xs font-medium text-slate-900">
-                          {t.transaction_number}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {t.transaction_number}
+                            {[...transactionBrands(t, brandMap)].map((b) => (
+                              <BrandBadge key={b} brand={b} />
+                            ))}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {date.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
@@ -311,7 +379,14 @@ export function RiwayatScreen({
                         <td className="px-4 py-3">
                           <Badge tone="blue">{PAYMENT_LABELS[t.payment_method] ?? t.payment_method}</Badge>
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-slate-900">{formatRupiah(t.total)}</td>
+                        <td className="px-4 py-3 text-right font-medium text-slate-900">
+                          {formatRupiah(value(t))}
+                          {brand !== "all" && value(t) !== t.total && (
+                            <span className="block text-[11px] font-normal text-slate-400">
+                              dari {formatRupiah(t.total)}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-3">
                           {t.status === "dibatalkan" && <Badge tone="red">Dibatalkan</Badge>}
                         </td>

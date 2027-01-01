@@ -9,6 +9,17 @@ import { formatRupiah } from "@/lib/utils/currency";
 import { PAYMENT_LABELS } from "@/lib/printer/receipt";
 import { SalesChart } from "@/components/laporan/SalesChart";
 import type { Transaction } from "@/lib/types";
+import { BrandTabs } from "@/components/brand/BrandTabs";
+import {
+  BRANDS,
+  BRAND_LABELS,
+  brandSplit,
+  brandValue,
+  hasBrand,
+  itemBrand,
+  type BrandFilter,
+  type BrandMap,
+} from "@/lib/utils/brand";
 
 type RangePreset = "today" | "yesterday" | "2d" | "7d" | "month" | "custom";
 
@@ -37,13 +48,44 @@ const MONTH_NAMES = [
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ];
 
-export function LaporanScreen({ initialTransactions }: { initialTransactions: Transaction[] }) {
+export function LaporanScreen({
+  initialTransactions,
+  brandMap,
+}: {
+  initialTransactions: Transaction[];
+  brandMap: BrandMap;
+}) {
   const now = new Date();
   const [transactions, setTransactions] = useState(initialTransactions);
   const [preset, setPreset] = useState<RangePreset>("today");
   const [loading, setLoading] = useState(false);
   const [customMonth, setCustomMonth] = useState(now.getMonth());
   const [customYear, setCustomYear] = useState(now.getFullYear());
+  const [brand, setBrand] = useState<BrandFilter>("all");
+
+  /** Transaksi yang isinya ada menu grup terpilih. */
+  const brandTransactions = useMemo(
+    () => transactions.filter((t) => hasBrand(t, brandMap, brand)),
+    [transactions, brandMap, brand]
+  );
+
+  /** Omzet & jumlah transaksi per grup (buat kartu Naslur vs Moyu). */
+  const perBrand = useMemo(() => {
+    const result = {
+      naslur: { omzet: 0, trx: 0 },
+      moyu: { omzet: 0, trx: 0 },
+    };
+    for (const t of transactions) {
+      const split = brandSplit(t, brandMap);
+      for (const b of BRANDS) {
+        if (hasBrand(t, brandMap, b)) {
+          result[b].omzet += split[b];
+          result[b].trx += 1;
+        }
+      }
+    }
+    return result;
+  }, [transactions, brandMap]);
 
   const YEARS = Array.from({ length: 5 }, (_, i) => now.getFullYear() - i);
 
@@ -120,41 +162,42 @@ export function LaporanScreen({ initialTransactions }: { initialTransactions: Tr
   }
 
   const summary = useMemo(() => {
-    const totalOmzet = transactions.reduce((sum, t) => sum + t.total, 0);
-    const totalTrx = transactions.length;
+    const totalOmzet = brandTransactions.reduce((sum, t) => sum + brandValue(t, brandMap, brand), 0);
+    const totalTrx = brandTransactions.length;
     const avg = totalTrx > 0 ? totalOmzet / totalTrx : 0;
     return { totalOmzet, totalTrx, avg };
-  }, [transactions]);
+  }, [brandTransactions, brandMap, brand]);
 
   const chartData = useMemo(() => {
     const map = new Map<string, number>();
-    for (const t of transactions) {
+    for (const t of brandTransactions) {
       const d = new Date(t.created_at);
       const key = d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
-      map.set(key, (map.get(key) ?? 0) + t.total);
+      map.set(key, (map.get(key) ?? 0) + brandValue(t, brandMap, brand));
     }
     return Array.from(map.entries())
       .map(([date, total]) => ({ date, total }))
       .reverse();
-  }, [transactions]);
+  }, [brandTransactions, brandMap, brand]);
 
   const paymentBreakdown = useMemo(() => {
     const map = new Map<string, { count: number; total: number }>();
-    for (const t of transactions) {
+    for (const t of brandTransactions) {
       const entry = map.get(t.payment_method) ?? { count: 0, total: 0 };
       entry.count += 1;
-      entry.total += t.total;
+      entry.total += brandValue(t, brandMap, brand);
       map.set(t.payment_method, entry);
     }
     return Array.from(map.entries())
       .map(([method, v]) => ({ method, ...v }))
       .sort((a, b) => b.total - a.total);
-  }, [transactions]);
+  }, [brandTransactions, brandMap, brand]);
 
   const soldProducts = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; revenue: number }>();
-    for (const t of transactions) {
+    for (const t of brandTransactions) {
       for (const item of t.items ?? []) {
+        if (brand !== "all" && itemBrand(item, brandMap) !== brand) continue;
         const entry = map.get(item.product_name) ?? { name: item.product_name, qty: 0, revenue: 0 };
         entry.qty += item.qty;
         entry.revenue += item.subtotal;
@@ -162,7 +205,7 @@ export function LaporanScreen({ initialTransactions }: { initialTransactions: Tr
       }
     }
     return Array.from(map.values()).sort((a, b) => b.qty - a.qty);
-  }, [transactions]);
+  }, [brandTransactions, brandMap, brand]);
 
   return (
     <div className="mx-auto max-w-5xl p-4 md:p-6">
@@ -222,9 +265,42 @@ export function LaporanScreen({ initialTransactions }: { initialTransactions: Tr
 
       {loading && <p className="mb-4 text-sm text-slate-400">Memuat...</p>}
 
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <BrandTabs value={brand} onChange={setBrand} />
+        {brand !== "all" && (
+          <p className="text-xs text-slate-500">
+            Cuma menu {BRAND_LABELS[brand]}. Transaksi campuran dihitung bagian {BRAND_LABELS[brand]}-nya aja.
+          </p>
+        )}
+      </div>
+
+      {brand === "all" && (
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {BRANDS.map((b) => (
+            <button
+              key={b}
+              onClick={() => setBrand(b)}
+              className={clsx(
+                "rounded-xl border p-4 text-left transition hover:shadow-sm",
+                b === "naslur" ? "border-orange-200 bg-orange-50/60" : "border-pink-200 bg-pink-50/60"
+              )}
+            >
+              <p className={clsx("text-sm font-bold", b === "naslur" ? "text-orange-700" : "text-pink-700")}>
+                {BRAND_LABELS[b]}
+              </p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatRupiah(perBrand[b].omzet)}</p>
+              <p className="text-xs text-slate-500">
+                {perBrand[b].trx} transaksi ·{" "}
+                {summary.totalOmzet > 0 ? Math.round((perBrand[b].omzet / summary.totalOmzet) * 100) : 0}% dari omzet
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-sm text-slate-500">Total Omzet</p>
+          <p className="text-sm text-slate-500">Total Omzet{brand !== "all" ? ` ${BRAND_LABELS[brand]}` : ""}</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">{formatRupiah(summary.totalOmzet)}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
