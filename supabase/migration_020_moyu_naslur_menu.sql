@@ -75,15 +75,15 @@ declare
 begin
   -- ---------- MOYU ----------
   -- Donat
-  perform pg_temp.menu(null, 'Donat White Sugar', 10000, c_donat, 'default');
-  perform pg_temp.menu(null, 'Donat Meses', 10000, c_donat, 'default');
-  perform pg_temp.menu(null, 'Donat Choco Kacang', 10000, c_donat, 'default');
+  perform pg_temp.menu(null, 'Donat White Sugar', 13000, c_donat, 'default');
+  perform pg_temp.menu(null, 'Donat Meses', 13000, c_donat, 'default');
+  perform pg_temp.menu(null, 'Donat Choco Kacang', 13000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Oreo', 13000, c_donat, 'default');
-  perform pg_temp.menu(null, 'Donat Nutella', 15000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Tiramisu', 13000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Creme Brulee', 13000, c_donat, 'default');
-  perform pg_temp.menu(null, 'Donat Biscoff', 15000, c_donat, 'default');
-  perform pg_temp.menu(null, 'Donat Ovomaltine', 15000, c_donat, 'default');
+  -- Donat 15K (Nutella, Biscoff, Ovomaltine) gak dijual: disembunyiin dari Kasir, riwayat penjualan tetap aman
+  update products set is_active = false, updated_at = now()
+  where lower(trim(name)) in ('donat nutella', 'donat biscoff', 'donat ovomaltine');
   perform pg_temp.menu(null, 'Donat Green Tea', 13000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Ube', 13000, c_donat, 'default');
   perform pg_temp.menu(null, 'Donat Caramel', 13000, c_donat, 'default');
